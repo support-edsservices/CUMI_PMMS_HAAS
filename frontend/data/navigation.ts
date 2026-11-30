@@ -7,6 +7,7 @@ import {
   Clock,
   Layers,
   LucideIcon,
+  
 } from "lucide-react";
 
 export interface SubNavItem {
@@ -43,10 +44,18 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
     
   },
   {
+    id: "Utilization",
+    label: "All Machines Utilization",
+    href: "/utilization",
+    icon: Activity,
+    badge: "",
+    
+  },
+  {
     id: "telemetry-detail",
     label: "Cycle & Axis Inspector",
     href: "/telemetry",
-    icon: Activity,
+    icon: Cpu,
     children: [
       {
         id: "cycle-timers",
