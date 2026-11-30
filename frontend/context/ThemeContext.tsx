@@ -18,6 +18,13 @@ export interface ThemeFontSizes {
 export interface ThemeColors {
   bgPrimary: string;
   bgSecondary: string;
+  bgShell: string;
+  shellBorder: string;
+  shellTextPrimary: string;
+  shellTextSecondary: string;
+  shellTextMuted: string;
+  shellAccent: string;
+  shellAccentBg: string;
   bgCard: string;
   bgHover: string;
   border: string;
@@ -75,6 +82,13 @@ const COLOR_THEMES: Record<ThemeMode, ThemeColors> = {
   dark: {
     bgPrimary: "#020617",   // slate-950
     bgSecondary: "#0f172a", // slate-900
+    bgShell: "#0f172a",
+    shellBorder: "#1e293b",
+    shellTextPrimary: "#f8fafc",
+    shellTextSecondary: "#cbd5e1",
+    shellTextMuted: "#64748b",
+    shellAccent: "#22d3ee",
+    shellAccentBg: "rgba(34, 211, 238, 0.12)",
     bgCard: "#0f172a",
     bgHover: "#1e293b",
     border: "#1e293b",
@@ -89,6 +103,13 @@ const COLOR_THEMES: Record<ThemeMode, ThemeColors> = {
   light: {
     bgPrimary: "#f1f5f9",   // slate-100
     bgSecondary: "#ffffff", // white
+    bgShell: "#1e293b",      // slate-800
+    shellBorder: "#334155",
+    shellTextPrimary: "#f8fafc",
+    shellTextSecondary: "#cbd5e1",
+    shellTextMuted: "#94a3b8",
+    shellAccent: "#38bdf8",
+    shellAccentBg: "rgba(56, 189, 248, 0.14)",
     bgCard: "#ffffff",
     bgHover: "#e2e8f0",
     border: "#cbd5e1",

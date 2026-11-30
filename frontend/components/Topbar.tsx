@@ -24,8 +24,8 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
   return (
     <header
       style={{
-        backgroundColor: colors.bgSecondary,
-        borderColor: colors.border,
+        backgroundColor: colors.bgShell,
+        borderColor: colors.shellBorder,
       }}
       className="h-16 w-full sticky top-0 z-20 border-b px-4 md:px-8 flex items-center justify-between gap-4 transition-colors duration-200"
     >
@@ -44,18 +44,7 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
           <Menu className="h-4 w-4" />
         </button>
 
-        <div
-          style={{
-            backgroundColor: colors.bgPrimary,
-            borderColor: colors.border,
-            color: colors.textSecondary,
-            fontSize: fonts.xs,
-          }}
-          className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg border font-medium"
-        >
-          <RefreshCw className="h-3.5 w-3.5 text-emerald-500 animate-spin" />
-          <span>PLC Telemetry Stream Active</span>
-        </div>
+        
       </div>
 
       {/* Right: Font Scale + Dark/Light Mode + User Auth */}
@@ -115,13 +104,13 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
           <div className="flex items-center gap-3 pl-1">
             <div className="hidden lg:block text-right">
               <p
-                style={{ fontSize: fonts.sm, color: colors.textPrimary }}
+                style={{ fontSize: fonts.sm, color: colors.shellTextPrimary }}
                 className="font-semibold leading-none"
               >
                 {user.name}
               </p>
               <p
-                style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                style={{ fontSize: fonts.xs, color: colors.shellTextMuted }}
                 className="mt-1"
               >
                 {user.role}

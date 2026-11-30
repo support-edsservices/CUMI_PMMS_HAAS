@@ -49,15 +49,15 @@ export default function Sidebar({
     <aside
       style={{
         width: isCollapsed ? "78px" : "270px",
-        backgroundColor: colors.bgSecondary,
-        borderColor: colors.border,
+        backgroundColor: colors.bgShell,
+        borderColor: colors.shellBorder,
       }}
       className="h-screen sticky top-0 border-r flex flex-col justify-between transition-all duration-300 ease-in-out shrink-0 z-30 select-none"
     >
       {/* Top Brand Logo Section */}
       <div className="flex flex-col flex-1 overflow-y-auto overflow-x-hidden">
         <div
-          style={{ borderColor: colors.border }}
+          style={{ borderColor: colors.shellBorder }}
           className={`h-16 border-b flex items-center shrink-0 ${
             isCollapsed ? "justify-center px-2" : "justify-between px-5"
           }`}
@@ -79,13 +79,13 @@ export default function Sidebar({
             {!isCollapsed && (
               <div className="whitespace-nowrap">
                 <p
-                  style={{ fontSize: fonts.base, color: colors.textPrimary }}
+                  style={{ fontSize: fonts.base, color: colors.shellTextPrimary }}
                   className="font-bold tracking-tight leading-none"
                 >
                   AXIUM OS
                 </p>
                 <p
-                  style={{ fontSize: fonts.xs, color: colors.accent }}
+                  style={{ fontSize: fonts.xs, color: colors.shellAccent }}
                   className="font-semibold tracking-wider uppercase mt-1"
                 >
                   Smart Factory
@@ -107,8 +107,8 @@ export default function Sidebar({
               <div key={item.id}>
                 <div
                   style={{
-                    backgroundColor: active ? colors.accentBg : "transparent",
-                    borderColor: active ? colors.accent : "transparent",
+                    backgroundColor: active ? colors.shellAccentBg : "transparent",
+                    borderColor: active ? colors.shellAccent : "transparent",
                   }}
                   className={`flex items-center rounded-xl border transition-all ${
                     isCollapsed ? "justify-center" : "justify-between pr-2"
@@ -119,7 +119,7 @@ export default function Sidebar({
                     href={item.href}
                     title={isCollapsed ? item.label : undefined}
                     style={{
-                      color: active ? colors.accent : colors.textSecondary,
+                      color: active ? colors.shellAccent : colors.shellTextSecondary,
                     }}
                     className={`flex-1 flex items-center gap-3 ${
                       isCollapsed ? "justify-center py-3" : "px-3.5 py-2.5"
@@ -160,7 +160,7 @@ export default function Sidebar({
                             e.preventDefault();
                             toggleSubMenu(item.id);
                           }}
-                          style={{ color: colors.textMuted }}
+                          style={{ color: colors.shellTextMuted }}
                           className="p-1 rounded-lg hover:opacity-80"
                           aria-label={`Expand ${item.label}`}
                         >
@@ -178,7 +178,7 @@ export default function Sidebar({
                 {/* Nested Sub-Menu (Only visible when sidebar is expanded & sub-menu is open) */}
                 {!isCollapsed && hasChildren && isSubOpen && (
                   <div
-                    style={{ borderColor: colors.border }}
+                    style={{ borderColor: colors.shellBorder }}
                     className="ml-6 mt-1.5 pl-3 border-l space-y-1"
                   >
                     {item.children!.map((subItem) => {
@@ -190,9 +190,11 @@ export default function Sidebar({
                           href={subItem.href}
                           style={{
                             fontSize: fonts.xs,
-                            color: subActive ? colors.accent : colors.textSecondary,
+                            color: subActive
+                              ? colors.shellAccent
+                              : colors.shellTextSecondary,
                             backgroundColor: subActive
-                              ? colors.accentBg
+                              ? colors.shellAccentBg
                               : "transparent",
                           }}
                           className="flex items-center justify-between px-3 py-2 rounded-lg font-medium hover:opacity-90 transition"
@@ -222,7 +224,7 @@ export default function Sidebar({
 
       {/* Bottom Collapse / Expand Trigger */}
       <div
-        style={{ borderColor: colors.border }}
+        style={{ borderColor: colors.shellBorder }}
         className="p-3 border-t flex justify-center shrink-0"
       >
         <button
