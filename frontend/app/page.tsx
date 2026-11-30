@@ -1,521 +1,1149 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
 import {
-  PlayCircle,
-  StopCircle,
-  PauseCircle,
+  Cpu,
+  Play,
+  Pause,
+  AlertTriangle,
+  Monitor,
+  Bell,
+  BarChart3,
+  X,
+  ArrowRight,
+  Info,
   ShieldAlert,
-  AlertOctagon,
-  FileCode2,
-  Clock,
-  Gauge,
-  ArrowUpRight,
-  Sliders,
+  CheckCircle2,
+  Maximize2,
 } from "lucide-react";
+import {
+  PieChart,
+  Pie,
+  Cell,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  LineChart,
+  Line,
+} from "recharts";
 import { useTheme } from "@/context/ThemeContext";
-import { FLEET_MTCONNECT_DATA, formatDuration } from "@/data/mockMachines";
-import { RunStatusType } from "@/types/mtconnect";
+import {
+  FLEET_MACHINES_10,
+  FleetMachine,
+  MachineRunState,
+} from "@/data/mockMachines";
 
-export default function StatusAndAlarmsPage() {
-  const { fonts, colors } = useTheme();
-  const [filterStatus, setFilterStatus] = useState<"ALL" | RunStatusType>("ALL");
+const OEE_DATA = [
+  { name: "Availability", value: 92.1, color: "#10b981" },
+  { name: "Performance", value: 85.3, color: "#0ea5e9" },
+  { name: "Quality", value: 96.0, color: "#f59e0b" },
+];
 
-  const activeCount = FLEET_MTCONNECT_DATA.filter(
-    (m) => m.RunStatus === "ACTIVE"
-  ).length;
-  const stoppedCount = FLEET_MTCONNECT_DATA.filter(
-    (m) => m.RunStatus === "STOPPED"
-  ).length;
-  const interruptedCount = FLEET_MTCONNECT_DATA.filter(
-    (m) => m.RunStatus === "INTERRUPTED"
-  ).length;
+export default function FirstPageCommandDashboard() {
+  const { fonts, colors, mode } = useTheme();
 
-  const allActiveAlarms = FLEET_MTCONNECT_DATA.flatMap((machine) =>
-    machine.ActiveAlarms.map((alarm) => ({
-      ...alarm,
-      deviceName: machine.deviceName,
-      bay: machine.bay,
-      emergencyStop: machine.EmergencyStop,
-    }))
+  // Currently selected machine (defaults to M01, updates when user clicks any machine card)
+  const [selectedMachine, setSelectedMachine] = useState<FleetMachine>(
+    FLEET_MACHINES_10[0]
   );
 
-  const filteredMachines =
-    filterStatus === "ALL"
-      ? FLEET_MTCONNECT_DATA
-      : FLEET_MTCONNECT_DATA.filter((m) => m.RunStatus === filterStatus);
+  // Full-Screen Dialog States
+  const [isAllMachinesModalOpen, setIsAllMachinesModalOpen] = useState(false);
+  const [isAlarmsModalOpen, setIsAlarmsModalOpen] = useState(false);
 
-  const getRunBadge = (status: RunStatusType) => {
+  // Status counts for Top Header Cards
+  const totalCount = FLEET_MACHINES_10.length;
+  const runningCount = FLEET_MACHINES_10.filter(
+    (m) => m.status === "Running"
+  ).length;
+  const idleCount = FLEET_MACHINES_10.filter((m) => m.status === "Idle").length;
+  const stoppedCount = FLEET_MACHINES_10.filter(
+    (m) => m.status === "Stopped"
+  ).length;
+
+  // Runtime Summary Chart Data (M01..M10)
+  const runtimeChartData = FLEET_MACHINES_10.map((m) => ({
+    name: m.id,
+    machineRunTime: m.machineRunTimeHrs,
+    accumulatedTime: m.accumulatedTimeHrs,
+  }));
+
+  // Alarms to display in the bottom-right card:
+  // Prioritizes the selected machine's alarms, plus recent fleet alerts if needed
+  const selectedMachineAlarms = selectedMachine.alarms.map((a) => ({
+    ...a,
+    machineId: selectedMachine.id,
+  }));
+
+  const fleetFallbackAlerts = FLEET_MACHINES_10.flatMap((m) =>
+    m.alarms.map((a) => ({ ...a, machineId: m.id }))
+  );
+
+  const displayedAlerts =
+    selectedMachineAlarms.length > 0
+      ? selectedMachineAlarms
+      : fleetFallbackAlerts;
+
+  const getStatusTheme = (status: MachineRunState) => {
     switch (status) {
-      case "ACTIVE":
-        return (
-          <span
-            style={{ fontSize: fonts.xs }}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
-          >
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-            RUNNING (ACTIVE)
-          </span>
-        );
-      case "STOPPED":
-        return (
-          <span
-            style={{ fontSize: fonts.xs }}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30"
-          >
-            <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
-            STOPPED
-          </span>
-        );
-      default:
-        return (
-          <span
-            style={{ fontSize: fonts.xs }}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-bold bg-amber-500/15 text-amber-500 border border-amber-500/30"
-          >
-            <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-ping" />
-            {status}
-          </span>
-        );
+      case "Running":
+        return {
+          dot: "#10b981",
+          text: "#10b981",
+          border: "rgba(16, 185, 129, 0.45)",
+          bg:
+            mode === "dark"
+              ? "linear-gradient(180deg, rgba(16,185,129,0.12) 0%, rgba(15,23,42,0.95) 100%)"
+              : "linear-gradient(180deg, rgba(16,185,129,0.10) 0%, #ffffff 100%)",
+          line: "#10b981",
+        };
+      case "Idle":
+        return {
+          dot: "#0ea5e9",
+          text: "#38bdf8",
+          border: "rgba(14, 165, 233, 0.45)",
+          bg:
+            mode === "dark"
+              ? "linear-gradient(180deg, rgba(14,165,233,0.12) 0%, rgba(15,23,42,0.95) 100%)"
+              : "linear-gradient(180deg, rgba(14,165,233,0.10) 0%, #ffffff 100%)",
+          line: "#0ea5e9",
+        };
+      case "Stopped":
+        return {
+          dot: "#ef4444",
+          text: "#f87171",
+          border: "rgba(239, 68, 68, 0.55)",
+          bg:
+            mode === "dark"
+              ? "linear-gradient(180deg, rgba(239,68,68,0.16) 0%, rgba(15,23,42,0.95) 100%)"
+              : "linear-gradient(180deg, rgba(239,68,68,0.12) 0%, #ffffff 100%)",
+          line: "#ef4444",
+        };
+      case "Maintenance":
+        return {
+          dot: "#f59e0b",
+          text: "#fbbf24",
+          border: "rgba(245, 158, 11, 0.45)",
+          bg:
+            mode === "dark"
+              ? "linear-gradient(180deg, rgba(245,158,11,0.14) 0%, rgba(15,23,42,0.95) 100%)"
+              : "linear-gradient(180deg, rgba(245,158,11,0.10) 0%, #ffffff 100%)",
+          line: "#f59e0b",
+        };
     }
   };
 
+  // Reusable Machine Card Renderer (used in main overview & full-screen modal)
+  const renderMachineCard = (machine: FleetMachine, compact = true) => {
+    const st = getStatusTheme(machine.status);
+    const isSelected = selectedMachine.id === machine.id;
+    const sparkData = machine.sparkline.map((v, idx) => ({ idx, v }));
+
+    return (
+      <button
+        key={machine.id}
+        onClick={() => setSelectedMachine(machine)}
+        style={{
+          background: st.bg,
+          borderColor: isSelected ? colors.accent : st.border,
+          boxShadow: isSelected ? `0 0 0 2px ${colors.accent}` : undefined,
+        }}
+        className="rounded-xl border p-3.5 text-left transition-all hover:scale-[1.01] flex flex-col justify-between"
+      >
+        {/* Top Row: ID + Status Dot */}
+        <div className="flex items-center justify-between w-full mb-2">
+          <span
+            style={{ fontSize: fonts.base, color: colors.textPrimary }}
+            className="font-bold tracking-tight"
+          >
+            {machine.id}
+          </span>
+          <span
+            style={{ fontSize: fonts.xs, color: st.text }}
+            className="inline-flex items-center gap-1.5 font-semibold"
+          >
+            <span
+              style={{ backgroundColor: st.dot }}
+              className="h-2 w-2 rounded-full"
+            />
+            {machine.status}
+          </span>
+        </div>
+
+        {/* Middle Row: CNC Machine Image + Spindle/Feed Stats */}
+        <div className="flex items-center gap-3 my-1">
+          <img
+            src="/machine-status.png"
+            alt={machine.id}
+            className="h-14 w-16 rounded-lg object-cover border border-slate-700/50 shrink-0"
+          />
+          <div className="min-w-0">
+            <p
+              style={{ fontSize: fonts.xs, color: colors.textMuted }}
+              className="truncate"
+            >
+              Spindle
+            </p>
+            <p
+              style={{ fontSize: fonts.sm, color: colors.textPrimary }}
+              className="font-bold truncate"
+            >
+              {machine.spindleSpeed} RPM
+            </p>
+            <p
+              style={{ fontSize: fonts.xs, color: colors.textSecondary }}
+              className="font-semibold"
+            >
+              {machine.feedrateOverride}%
+            </p>
+          </div>
+        </div>
+
+        {/* Bottom Sparkline */}
+        <div className="h-6 w-full mt-2">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={sparkData}>
+              <Line
+                type="monotone"
+                dataKey="v"
+                stroke={st.line}
+                strokeWidth={2}
+                dot={false}
+                isAnimationActive={false}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+
+        {!compact && (
+          <div
+            style={{
+              borderColor: colors.border,
+              fontSize: fonts.xs,
+              color: colors.textSecondary,
+            }}
+            className="mt-2 pt-2 border-t flex items-center justify-between"
+          >
+            <span>Mode: {machine.controllerMode}</span>
+            <span className="font-mono">{machine.program}</span>
+          </div>
+        )}
+      </button>
+    );
+  };
+
   return (
-    <div className="w-full space-y-8">
-      {/* Top Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <p
-            style={{ fontSize: fonts.xs, color: colors.accent }}
-            className="font-bold uppercase tracking-wider"
-          >
-            MTConnect Live Execution Monitor
-          </p>
-          <h1
-            style={{ fontSize: fonts["3xl"], color: colors.textPrimary }}
-            className="font-bold tracking-tight mt-1"
-          >
-            Shop Floor Run Status & Active Alarms
-          </h1>
-        </div>
-
-        <Link
-          href="/machines"
-          style={{
-            backgroundColor: colors.accentBg,
-            borderColor: colors.accent,
-            color: colors.accent,
-            fontSize: fonts.sm,
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border font-semibold self-start lg:self-auto hover:opacity-90 transition"
-        >
-          <span>Open Major Machines Full Matrix</span>
-          <ArrowUpRight className="h-4 w-4" />
-        </Link>
-      </div>
-
-      {/* Status Summary Strip (Clickable Filters) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 w-full">
-        <button
-          onClick={() => setFilterStatus("ACTIVE")}
-          style={{
-            backgroundColor: colors.bgCard,
-            borderColor: filterStatus === "ACTIVE" ? "#10b981" : colors.border,
-          }}
-          className="border-2 rounded-2xl p-6 text-left transition-all hover:opacity-95"
-        >
-          <div className="flex items-center justify-between">
-            <span
-              style={{ fontSize: fonts.sm, color: colors.textSecondary }}
-              className="font-semibold"
-            >
-              Machines Running
-            </span>
-            <PlayCircle className="h-6 w-6 text-emerald-500" />
-          </div>
-          <p
-            style={{ fontSize: fonts["3xl"] }}
-            className="font-extrabold text-emerald-500 mt-2"
-          >
-            {activeCount}
-          </p>
-          <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            Executing NC Programs in AUTO
-          </p>
-        </button>
-
-        <button
-          onClick={() => setFilterStatus("STOPPED")}
-          style={{
-            backgroundColor: colors.bgCard,
-            borderColor: filterStatus === "STOPPED" ? "#f43f5e" : colors.border,
-          }}
-          className="border-2 rounded-2xl p-6 text-left transition-all hover:opacity-95"
-        >
-          <div className="flex items-center justify-between">
-            <span
-              style={{ fontSize: fonts.sm, color: colors.textSecondary }}
-              className="font-semibold"
-            >
-              Machines Stopped
-            </span>
-            <StopCircle className="h-6 w-6 text-rose-500" />
-          </div>
-          <p
-            style={{ fontSize: fonts["3xl"] }}
-            className="font-extrabold text-rose-500 mt-2"
-          >
-            {stoppedCount}
-          </p>
-          <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            Idle or Emergency Stop Triggered
-          </p>
-        </button>
-
-        <button
-          onClick={() => setFilterStatus("INTERRUPTED")}
-          style={{
-            backgroundColor: colors.bgCard,
-            borderColor:
-              filterStatus === "INTERRUPTED" ? "#f59e0b" : colors.border,
-          }}
-          className="border-2 rounded-2xl p-6 text-left transition-all hover:opacity-95"
-        >
-          <div className="flex items-center justify-between">
-            <span
-              style={{ fontSize: fonts.sm, color: colors.textSecondary }}
-              className="font-semibold"
-            >
-              Interrupted / Hold
-            </span>
-            <PauseCircle className="h-6 w-6 text-amber-500" />
-          </div>
-          <p
-            style={{ fontSize: fonts["3xl"] }}
-            className="font-extrabold text-amber-500 mt-2"
-          >
-            {interruptedCount}
-          </p>
-          <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            Operator Hold / MDI Mode
-          </p>
-        </button>
-
-        <button
-          onClick={() => setFilterStatus("ALL")}
-          style={{
-            backgroundColor: colors.bgCard,
-            borderColor: allActiveAlarms.length > 0 ? "#f43f5e" : colors.border,
-          }}
-          className="border-2 rounded-2xl p-6 text-left transition-all hover:opacity-95"
-        >
-          <div className="flex items-center justify-between">
-            <span
-              style={{ fontSize: fonts.sm, color: colors.textSecondary }}
-              className="font-semibold"
-            >
-              Active Alarms
-            </span>
-            <ShieldAlert className="h-6 w-6 text-rose-500 animate-bounce" />
-          </div>
-          <p
-            style={{ fontSize: fonts["3xl"] }}
-            className="font-extrabold text-rose-500 mt-2"
-          >
-            {allActiveAlarms.length}
-          </p>
-          <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            Click to Reset Status Filter
-          </p>
-        </button>
-      </div>
-
-      {/* Main Split: Machine Execution Cards + Live Active Alarms Panel */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 w-full">
-        {/* Machine RunStatus Cards */}
-        <div className="xl:col-span-2 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2
-              style={{ fontSize: fonts.xl, color: colors.textPrimary }}
-              className="font-bold"
-            >
-              Machine Execution Status ({filteredMachines.length})
-            </h2>
-            {filterStatus !== "ALL" && (
-              <button
-                onClick={() => setFilterStatus("ALL")}
-                style={{ fontSize: fonts.xs, color: colors.accent }}
-                className="font-semibold underline"
-              >
-                Show All Machines
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {filteredMachines.map((m) => {
-              const isStopped = m.RunStatus === "STOPPED";
-              const isRunning = m.RunStatus === "ACTIVE";
-              const borderAccent = isStopped
-                ? "#f43f5e"
-                : isRunning
-                ? "#10b981"
-                : "#f59e0b";
-
-              return (
-                <div
-                  key={m.id}
-                  style={{
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                    borderLeftWidth: "5px",
-                    borderLeftColor: borderAccent,
-                  }}
-                  className="border rounded-2xl p-5 shadow-sm flex flex-col justify-between space-y-4"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3
-                          style={{
-                            fontSize: fonts.xl,
-                            color: colors.textPrimary,
-                          }}
-                          className="font-extrabold"
-                        >
-                          {m.deviceName}
-                        </h3>
-                        <span
-                          style={{
-                            fontSize: fonts.xs,
-                            backgroundColor: colors.bgPrimary,
-                            color: colors.textSecondary,
-                            borderColor: colors.border,
-                          }}
-                          className="px-2 py-0.5 rounded border font-semibold"
-                        >
-                          {m.ControllerMode}
-                        </span>
-                      </div>
-                      <p
-                        style={{
-                          fontSize: fonts.xs,
-                          color: colors.textMuted,
-                        }}
-                        className="mt-0.5"
-                      >
-                        {m.model} • {m.bay}
-                      </p>
-                    </div>
-
-                    {getRunBadge(m.RunStatus)}
-                  </div>
-
-                  <div
-                    style={{
-                      backgroundColor: colors.bgPrimary,
-                      borderColor: colors.border,
-                    }}
-                    className="p-3.5 rounded-xl border grid grid-cols-2 gap-3"
-                  >
-                    <div>
-                      <p
-                        style={{
-                          fontSize: fonts.xs,
-                          color: colors.textMuted,
-                        }}
-                        className="flex items-center gap-1"
-                      >
-                        <FileCode2 className="h-3.5 w-3.5" /> Program (ncprog)
-                      </p>
-                      <p
-                        style={{
-                          fontSize: fonts.sm,
-                          color: colors.accent,
-                        }}
-                        className="font-mono font-bold mt-0.5 truncate"
-                      >
-                        {m.Program}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p
-                        style={{
-                          fontSize: fonts.xs,
-                          color: colors.textMuted,
-                        }}
-                        className="flex items-center gap-1"
-                      >
-                        <Gauge className="h-3.5 w-3.5" /> SpindleSpeed
-                      </p>
-                      <p
-                        style={{
-                          fontSize: fonts.sm,
-                          color: colors.textPrimary,
-                        }}
-                        className="font-bold mt-0.5"
-                      >
-                        {m.SpindleSpeed.toLocaleString()} RPM
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <div
-                      style={{
-                        fontSize: fonts.xs,
-                        color: colors.textSecondary,
-                      }}
-                      className="flex items-center gap-1.5"
-                    >
-                      <Clock className="h-3.5 w-3.5 text-cyan-500" />
-                      <span>
-                        Rem:{" "}
-                        <strong>{formatDuration(m.CycleRemainingTime)}</strong>
-                      </span>
-                    </div>
-
-                    <div
-                      style={{
-                        fontSize: fonts.xs,
-                        color: colors.textSecondary,
-                      }}
-                      className="flex items-center gap-2"
-                    >
-                      <Sliders className="h-3.5 w-3.5 text-amber-500" />
-                      <span>
-                        Rapid <strong>{m.RapidOverride}%</strong> | Feed{" "}
-                        <strong>{m.FeedrateOverride}%</strong>
-                      </span>
-                    </div>
-                  </div>
-
-                  {m.ActiveAlarms.length > 0 && (
-                    <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-between">
-                      <span
-                        style={{ fontSize: fonts.xs }}
-                        className="text-rose-500 font-bold flex items-center gap-1.5"
-                      >
-                        <AlertOctagon className="h-4 w-4 shrink-0" />
-                        {m.ActiveAlarms[0].message}
-                      </span>
-                      {m.ActiveAlarms.length > 1 && (
-                        <span
-                          style={{ fontSize: fonts.xs }}
-                          className="px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold"
-                        >
-                          +{m.ActiveAlarms.length - 1} more
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right Panel: Live ActiveAlarms Feed */}
+    <div className="w-full space-y-1">
+      {/* =====================================================================
+          ROW 1: COMPACT HEADER KPI STRIP (4 Status Cards + Overall OEE Donut)
+      ===================================================================== */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 w-full">
+        {/* Left 8 Columns: 4 Compact Gradient KPI Cards */}
         <div
           style={{
             backgroundColor: colors.bgCard,
             borderColor: colors.border,
           }}
-          className="border rounded-2xl p-6 flex flex-col justify-between"
+          className="xl:col-span-8 border rounded-2xl p-2.5 grid grid-cols-2 lg:grid-cols-4 gap-2.5 items-center"
         >
-          <div>
-            <div className="flex items-center justify-between mb-5">
-              <div className="flex items-center gap-2">
-                <ShieldAlert className="h-5 w-5 text-rose-500" />
-                <h2
-                  style={{ fontSize: fonts.xl, color: colors.textPrimary }}
-                  className="font-bold"
-                >
-                  ActiveAlarms Feed
-                </h2>
-              </div>
-              <span
-                style={{ fontSize: fonts.xs }}
-                className="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-500 font-bold"
+          {/* Total Machines */}
+          <div
+            style={{
+              background:
+                mode === "dark"
+                  ? "linear-gradient(135deg, #0c2d57 0%, #091d3a 100%)"
+                  : "linear-gradient(135deg, #dbeafe 0%, #eff6ff 100%)",
+              borderColor: "rgba(59, 130, 246, 0.4)",
+            }}
+            className="border rounded-xl px-3.5 py-2.5 flex items-center gap-3"
+          >
+            <div className="h-10 w-10 rounded-lg bg-blue-500/20 border border-blue-400/30 flex items-center justify-center shrink-0">
+              <Cpu className="h-5 w-5 text-blue-400" />
+            </div>
+            <div>
+              <p
+                style={{ fontSize: fonts.xs, color: colors.textSecondary }}
+                className="font-medium leading-none"
               >
-                {allActiveAlarms.length} Active
-              </span>
+                Total Machines
+              </p>
+              <p
+                style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+                className="font-extrabold leading-tight mt-0.5"
+              >
+                {totalCount}
+              </p>
+            </div>
+          </div>
+
+          {/* Running */}
+          <div
+            style={{
+              background:
+                mode === "dark"
+                  ? "linear-gradient(135deg, #063729 0%, #05221a 100%)"
+                  : "linear-gradient(135deg, #d1fae5 0%, #ecfdf5 100%)",
+              borderColor: "rgba(16, 185, 129, 0.4)",
+            }}
+            className="border rounded-xl px-3.5 py-2.5 flex items-center gap-3"
+          >
+            <div className="h-10 w-10 rounded-lg bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center shrink-0">
+              <Play className="h-5 w-5 text-emerald-400 fill-emerald-400" />
+            </div>
+            <div>
+              <p
+                style={{ fontSize: fonts.xs, color: colors.textSecondary }}
+                className="font-medium leading-none"
+              >
+                Running
+              </p>
+              <p
+                style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+                className="font-extrabold leading-tight mt-0.5"
+              >
+                {runningCount}
+              </p>
+            </div>
+          </div>
+
+          {/* Idle */}
+          <div
+            style={{
+              background:
+                mode === "dark"
+                  ? "linear-gradient(135deg, #422808 0%, #271704 100%)"
+                  : "linear-gradient(135deg, #fef3c7 0%, #fffbeb 100%)",
+              borderColor: "rgba(245, 158, 11, 0.4)",
+            }}
+            className="border rounded-xl px-3.5 py-2.5 flex items-center gap-3"
+          >
+            <div className="h-10 w-10 rounded-lg bg-amber-500/20 border border-amber-400/30 flex items-center justify-center shrink-0">
+              <Pause className="h-5 w-5 text-amber-400 fill-amber-400" />
+            </div>
+            <div>
+              <p
+                style={{ fontSize: fonts.xs, color: colors.textSecondary }}
+                className="font-medium leading-none"
+              >
+                Idle
+              </p>
+              <p
+                style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+                className="font-extrabold leading-tight mt-0.5"
+              >
+                {idleCount}
+              </p>
+            </div>
+          </div>
+
+          {/* Stopped */}
+          <div
+            style={{
+              background:
+                mode === "dark"
+                  ? "linear-gradient(135deg, #4c0d19 0%, #2b070e 100%)"
+                  : "linear-gradient(135deg, #ffe4e6 0%, #fff1f2 100%)",
+              borderColor: "rgba(244, 63, 94, 0.45)",
+            }}
+            className="border rounded-xl px-3.5 py-2.5 flex items-center gap-3"
+          >
+            <div className="h-10 w-10 rounded-lg bg-rose-500/20 border border-rose-400/30 flex items-center justify-center shrink-0">
+              <AlertTriangle className="h-5 w-5 text-rose-400" />
+            </div>
+            <div>
+              <p
+                style={{ fontSize: fonts.xs, color: colors.textSecondary }}
+                className="font-medium leading-none"
+              >
+                Stopped
+              </p>
+              <p
+                style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+                className="font-extrabold leading-tight mt-0.5"
+              >
+                {stoppedCount}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Right 4 Columns: Compact Overall OEE Donut Card */}
+        <div
+          style={{
+            backgroundColor: colors.bgCard,
+            borderColor: colors.border,
+          }}
+          className="xl:col-span-4 border rounded-2xl px-4 py-2.5 flex items-center justify-between gap-4"
+        >
+          {/* Donut Ring + Title */}
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="relative h-20 w-20 shrink-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={OEE_DATA}
+                    dataKey="value"
+                    innerRadius={25}
+                    outerRadius={36}
+                    paddingAngle={3}
+                    stroke="none"
+                  >
+                    {OEE_DATA.map((entry) => (
+                      <Cell key={entry.name} fill={entry.color} />
+                    ))}
+                  </Pie>
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span
+                  style={{ fontSize: fonts.xs, color: colors.textPrimary }}
+                  className="font-extrabold"
+                >
+                  87.5%
+                </span>
+              </div>
             </div>
 
-            <div className="space-y-3.5">
-              {allActiveAlarms.map((alarm, idx) => (
-                <div
-                  key={`${alarm.deviceName}-${alarm.alarmNumber}-${idx}`}
-                  style={{
-                    backgroundColor: colors.bgPrimary,
-                    borderColor:
-                      alarm.severity === "CRITICAL" ? "#f43f5e" : "#f59e0b",
-                  }}
-                  className="p-4 rounded-xl border-l-4 border space-y-1.5"
+            <div>
+              <div className="flex items-center gap-1.5">
+                <BarChart3
+                  style={{ color: colors.accent }}
+                  className="h-3.5 w-3.5"
+                />
+                <h2
+                  style={{ fontSize: fonts.sm, color: colors.textPrimary }}
+                  className="font-bold leading-none"
                 >
-                  <div className="flex items-center justify-between">
-                    <span
-                      style={{
-                        fontSize: fonts.sm,
-                        color: colors.textPrimary,
-                      }}
-                      className="font-extrabold"
-                    >
-                      {alarm.deviceName}
-                    </span>
+                  Overall OEE
+                </h2>
+              </div>
+              <p
+                style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                className="mt-1"
+              >
+                Shift Target: 85.0%
+              </p>
+            </div>
+          </div>
+
+          {/* Availability / Performance / Quality Breakdown */}
+          <div className="flex-1 max-w-[180px] space-y-1">
+            {OEE_DATA.map((metric) => (
+              <div
+                key={metric.name}
+                style={{ fontSize: fonts.xs }}
+                className="flex items-center justify-between"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span
+                    style={{ backgroundColor: metric.color }}
+                    className="h-2 w-2 rounded-full"
+                  />
+                  <span style={{ color: colors.textSecondary }}>
+                    {metric.name}
+                  </span>
+                </div>
+                <span
+                  style={{ color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  {metric.value.toFixed(1)}%
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* =====================================================================
+          ROW 2: MACHINE OVERVIEW (10-Card Grid + Full-Screen "View All →")
+      ===================================================================== */}
+      <section
+        style={{
+          backgroundColor: colors.bgCard,
+          borderColor: colors.border,
+        }}
+        className="border rounded-2xl p-5 w-full"
+      >
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2.5">
+            <Monitor style={{ color: colors.accent }} className="h-5 w-5" />
+            <h2
+              style={{ fontSize: fonts.lg, color: colors.textPrimary }}
+              className="font-bold"
+            >
+              Machine Overview
+            </h2>
+            <span
+              style={{ fontSize: fonts.xs, color: colors.textMuted }}
+              className="hidden sm:inline"
+            >
+              (Click any machine card to inspect details below)
+            </span>
+          </div>
+
+          <button
+            onClick={() => setIsAllMachinesModalOpen(true)}
+            style={{ fontSize: fonts.sm, color: colors.accent }}
+            className="inline-flex items-center gap-1.5 font-semibold hover:opacity-80 transition"
+          >
+            <span>View All</span>
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* 5x2 Responsive Machine Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 w-full">
+          {FLEET_MACHINES_10.slice(0, 10).map((machine) =>
+            renderMachineCard(machine, true)
+          )}
+        </div>
+      </section>
+
+      {/* =====================================================================
+          ROW 3: SELECTED MACHINE DETAILS + RUNTIME SUMMARY + RECENT ALERTS
+      ===================================================================== */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 w-full">
+        {/* Left 5 Cols: Selected Machine Details (Updates on Card Click) */}
+        <div
+          style={{
+            backgroundColor: colors.bgCard,
+            borderColor: colors.border,
+          }}
+          className="xl:col-span-5 border rounded-2xl p-5 flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <Cpu style={{ color: colors.accent }} className="h-5 w-5" />
+              <h2
+                style={{ fontSize: fonts.lg, color: colors.textPrimary }}
+                className="font-bold"
+              >
+                Selected Machine Details
+              </h2>
+            </div>
+            <span
+              style={{ fontSize: fonts.xs, color: colors.textMuted }}
+              className="font-mono"
+            >
+              {selectedMachine.deviceName}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+            {/* Machine Photo + ID + Status Pill */}
+            <div className="sm:col-span-4 flex sm:flex-col items-center sm:items-start gap-3">
+              <img
+                src="/machine-status.png"
+                alt={selectedMachine.id}
+                className="w-28 h-24 rounded-xl object-cover border border-slate-700/60"
+              />
+              <div>
+                <p
+                  style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+                  className="font-extrabold leading-none"
+                >
+                  {selectedMachine.id}
+                </p>
+                <span
+                  style={{
+                    fontSize: fonts.xs,
+                    backgroundColor: getStatusTheme(selectedMachine.status).dot,
+                  }}
+                  className="inline-block mt-2 px-3 py-0.5 rounded-full text-white font-bold"
+                >
+                  {selectedMachine.status}
+                </span>
+              </div>
+            </div>
+
+            {/* Center Telemetry Key-Values */}
+            <div
+              style={{ fontSize: fonts.xs }}
+              className="sm:col-span-5 space-y-2"
+            >
+              <div className="flex justify-between">
+                <span style={{ color: colors.textMuted }}>Controller Mode</span>
+                <span
+                  style={{ color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  : {selectedMachine.controllerMode}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span style={{ color: colors.textMuted }}>Program</span>
+                <span
+                  style={{ color: colors.accent }}
+                  className="font-mono font-bold truncate ml-1"
+                >
+                  : {selectedMachine.program}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span style={{ color: colors.textMuted }}>Spindle Speed</span>
+                <span
+                  style={{ color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  : {selectedMachine.spindleSpeed} RPM
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span style={{ color: colors.textMuted }}>Rapid Override</span>
+                <span
+                  style={{ color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  : {selectedMachine.rapidOverride}%
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span style={{ color: colors.textMuted }}>
+                  Feedrate Override
+                </span>
+                <span
+                  style={{ color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  : {selectedMachine.feedrateOverride}%
+                </span>
+              </div>
+            </div>
+
+            {/* Right Axis Loads */}
+            <div
+              style={{
+                fontSize: fonts.xs,
+                borderColor: colors.border,
+              }}
+              className="sm:col-span-3 sm:border-l sm:pl-3 space-y-2.5"
+            >
+              <div>
+                <p style={{ color: colors.textMuted }}>X_Axis_Load</p>
+                <p
+                  style={{ color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  : {selectedMachine.xAxisLoad}%
+                </p>
+              </div>
+              <div>
+                <p style={{ color: colors.textMuted }}>Y_Axis_Load</p>
+                <p
+                  style={{ color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  : {selectedMachine.yAxisLoad}%
+                </p>
+              </div>
+              <div>
+                <p style={{ color: colors.textMuted }}>Z_Axis_Load</p>
+                <p
+                  style={{ color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  : {selectedMachine.zAxisLoad}%
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Center 4 Cols: Runtime Summary Bar Chart */}
+        <div
+          style={{
+            backgroundColor: colors.bgCard,
+            borderColor: colors.border,
+          }}
+          className="xl:col-span-4 border rounded-2xl p-5 flex flex-col justify-between"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <BarChart3 style={{ color: colors.accent }} className="h-5 w-5" />
+              <h2
+                style={{ fontSize: fonts.lg, color: colors.textPrimary }}
+                className="font-bold"
+              >
+                Runtime Summary
+              </h2>
+            </div>
+
+            <div
+              style={{ fontSize: fonts.xs }}
+              className="flex items-center gap-3"
+            >
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                <span style={{ color: colors.textSecondary }}>
+                  Machine Run Time
+                </span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
+                <span style={{ color: colors.textSecondary }}>
+                  Accumulated Time
+                </span>
+              </span>
+            </div>
+          </div>
+
+          <div className="h-44 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={runtimeChartData} barGap={2}>
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke={colors.chartGrid}
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="name"
+                  stroke={colors.textMuted}
+                  style={{ fontSize: fonts.xs }}
+                />
+                <YAxis
+                  stroke={colors.textMuted}
+                  style={{ fontSize: fonts.xs }}
+                  unit="h"
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: colors.bgSecondary,
+                    borderColor: colors.border,
+                    borderRadius: "10px",
+                    color: colors.textPrimary,
+                    fontSize: fonts.xs,
+                  }}
+                />
+                <Bar
+                  dataKey="machineRunTime"
+                  name="Machine Run Time (h)"
+                  fill="#10b981"
+                  radius={[3, 3, 0, 0]}
+                />
+                <Bar
+                  dataKey="accumulatedTime"
+                  name="Accumulated Time (h)"
+                  fill="#0ea5e9"
+                  radius={[3, 3, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Right 3 Cols: Active Alarms / Recent Alerts + "View More →" Full Dialog */}
+        <div
+          style={{
+            backgroundColor: colors.bgCard,
+            borderColor: colors.border,
+          }}
+          className="xl:col-span-3 border rounded-2xl p-5 flex flex-col justify-between"
+        >
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <Bell className="h-5 w-5 text-amber-400 fill-amber-400" />
+                <h2
+                  style={{ fontSize: fonts.lg, color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  {selectedMachineAlarms.length > 0
+                    ? `${selectedMachine.id} Active Alarms`
+                    : "Recent Alerts"}
+                </h2>
+              </div>
+
+              <button
+                onClick={() => setIsAlarmsModalOpen(true)}
+                style={{ fontSize: fonts.xs, color: colors.accent }}
+                className="inline-flex items-center gap-1 font-bold hover:opacity-80 transition"
+              >
+                <span>View More</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {displayedAlerts.slice(0, 3).map((alert, idx) => (
+                <div
+                  key={`${alert.machineId}-${alert.alarmNumber}-${idx}`}
+                  style={{ borderColor: colors.border }}
+                  className="pb-2.5 border-b last:border-none flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {alert.severity === "CRITICAL" ? (
+                      <AlertTriangle className="h-4 w-4 text-rose-500 shrink-0" />
+                    ) : alert.severity === "WARNING" ? (
+                      <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+                    ) : (
+                      <Info className="h-4 w-4 text-sky-400 shrink-0" />
+                    )}
+
                     <span
                       style={{ fontSize: fonts.xs }}
-                      className={`px-2 py-0.5 rounded font-bold ${
-                        alarm.severity === "CRITICAL"
-                          ? "bg-rose-500/15 text-rose-500"
-                          : "bg-amber-500/15 text-amber-500"
+                      className={`font-bold shrink-0 ${
+                        alert.severity === "CRITICAL"
+                          ? "text-rose-500"
+                          : alert.severity === "WARNING"
+                          ? "text-amber-400"
+                          : "text-sky-400"
                       }`}
                     >
-                      #{alarm.alarmNumber}
+                      {alert.machineId}
+                    </span>
+
+                    <span
+                      style={{
+                        fontSize: fonts.xs,
+                        color: colors.textPrimary,
+                      }}
+                      className="truncate font-medium"
+                    >
+                      {alert.title}
                     </span>
                   </div>
 
-                  <p
-                    style={{ fontSize: fonts.sm }}
-                    className={`font-semibold ${
-                      alarm.severity === "CRITICAL"
-                        ? "text-rose-500"
-                        : "text-amber-500"
-                    }`}
-                  >
-                    {alarm.message}
-                  </p>
-
-                  <div
+                  <span
                     style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                    className="flex items-center justify-between pt-1"
+                    className="shrink-0"
                   >
-                    <span>{alarm.bay}</span>
-                    <span>
-                      {new Date(alarm.timestamp).toLocaleTimeString()}
-                    </span>
-                  </div>
+                    {alert.timeShort}
+                  </span>
                 </div>
               ))}
             </div>
           </div>
 
-          <Link
-            href="/alerts"
+          <button
+            onClick={() => setIsAlarmsModalOpen(true)}
             style={{
               backgroundColor: colors.bgPrimary,
               borderColor: colors.border,
-              color: colors.textPrimary,
-              fontSize: fonts.sm,
+              color: colors.textSecondary,
+              fontSize: fonts.xs,
             }}
-            className="mt-6 w-full py-3 rounded-xl border text-center font-semibold hover:opacity-85 transition block"
+            className="mt-3 w-full py-2 rounded-xl border font-semibold flex items-center justify-center gap-1.5 hover:opacity-85 transition"
           >
-            View Full Alarm Diagnostics →
-          </Link>
+            <Maximize2 className="h-3.5 w-3.5" />
+            <span>Open Full Alarm Details ({fleetFallbackAlerts.length})</span>
+          </button>
         </div>
       </div>
+
+      {/* =====================================================================
+          MODAL 1: FULL-SCREEN MACHINE OVERVIEW DIALOG ("View All →")
+      ===================================================================== */}
+      {isAllMachinesModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 md:p-6">
+          <div
+            style={{
+              backgroundColor: colors.bgSecondary,
+              borderColor: colors.border,
+            }}
+            className="w-full h-full border rounded-2xl flex flex-col overflow-hidden shadow-2xl"
+          >
+            {/* Modal Header */}
+            <div
+              style={{ borderColor: colors.border }}
+              className="px-6 py-4 border-b flex items-center justify-between shrink-0"
+            >
+              <div className="flex items-center gap-3">
+                <Monitor style={{ color: colors.accent }} className="h-6 w-6" />
+                <div>
+                  <h2
+                    style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+                    className="font-bold"
+                  >
+                    Full-Screen Fleet Machine Overview ({FLEET_MACHINES_10.length}{" "}
+                    Machines)
+                  </h2>
+                  <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
+                    Click any machine to select it for the dashboard inspector
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setIsAllMachinesModalOpen(false)}
+                style={{
+                  backgroundColor: colors.bgPrimary,
+                  borderColor: colors.border,
+                  color: colors.textPrimary,
+                  fontSize: fonts.sm,
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border font-bold hover:opacity-80"
+              >
+                <X className="h-4 w-4" />
+                <span>Close Full Screen</span>
+              </button>
+            </div>
+
+            {/* Modal Scrollable Full-Width Grid */}
+            <div className="flex-1 overflow-y-auto p-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 w-full">
+                {FLEET_MACHINES_10.map((machine) => (
+                  <div
+                    key={machine.id}
+                    onClick={() => setIsAllMachinesModalOpen(false)}
+                  >
+                    {renderMachineCard(machine, false)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          MODAL 2: FULL-SIZE ACTIVE ALARMS DIALOG BOX ("View More →")
+      ===================================================================== */}
+      {isAlarmsModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 md:p-6">
+          <div
+            style={{
+              backgroundColor: colors.bgSecondary,
+              borderColor: colors.border,
+            }}
+            className="w-full h-full border rounded-2xl flex flex-col overflow-hidden shadow-2xl"
+          >
+            {/* Dialog Header */}
+            <div
+              style={{ borderColor: colors.border }}
+              className="px-6 py-4 border-b flex items-center justify-between shrink-0"
+            >
+              <div className="flex items-center gap-3">
+                <ShieldAlert className="h-6 w-6 text-rose-500" />
+                <div>
+                  <h2
+                    style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+                    className="font-bold"
+                  >
+                    Complete Machine Alarms & Fault Diagnostics
+                  </h2>
+                  <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
+                    Selected Machine:{" "}
+                    <strong style={{ color: colors.accent }}>
+                      {selectedMachine.id} ({selectedMachine.deviceName})
+                    </strong>{" "}
+                    • Showing full MTConnect alarm logs across fleet
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setIsAlarmsModalOpen(false)}
+                style={{
+                  backgroundColor: colors.bgPrimary,
+                  borderColor: colors.border,
+                  color: colors.textPrimary,
+                  fontSize: fonts.sm,
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border font-bold hover:opacity-80"
+              >
+                <X className="h-4 w-4" />
+                <span>Close Dialog</span>
+              </button>
+            </div>
+
+            {/* Dialog Body */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-8">
+              {/* Selected Machine Specific Alarms Section */}
+              <div className="space-y-3">
+                <h3
+                  style={{ fontSize: fonts.lg, color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  {selectedMachine.id} ({selectedMachine.deviceName}) — Active
+                  Alarms ({selectedMachine.alarms.length})
+                </h3>
+
+                {selectedMachine.alarms.length === 0 ? (
+                  <div
+                    style={{ fontSize: fonts.sm }}
+                    className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 font-semibold flex items-center gap-2"
+                  >
+                    <CheckCircle2 className="h-5 w-5" />
+                    No active alarms reported on {selectedMachine.id}.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {selectedMachine.alarms.map((alarm, i) => (
+                      <div
+                        key={i}
+                        style={{
+                          backgroundColor: colors.bgPrimary,
+                          borderColor:
+                            alarm.severity === "CRITICAL"
+                              ? "#f43f5e"
+                              : alarm.severity === "WARNING"
+                              ? "#f59e0b"
+                              : "#0ea5e9",
+                        }}
+                        className="p-5 rounded-xl border-l-4 border space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span
+                            style={{ fontSize: fonts.xs }}
+                            className="px-2.5 py-0.5 rounded font-mono font-bold bg-rose-500/15 text-rose-500"
+                          >
+                            Alarm #{alarm.alarmNumber}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: fonts.xs,
+                              color: colors.textMuted,
+                            }}
+                          >
+                            {alarm.timestamp}
+                          </span>
+                        </div>
+                        <p
+                          style={{
+                            fontSize: fonts.base,
+                            color: colors.textPrimary,
+                          }}
+                          className="font-bold"
+                        >
+                          {alarm.title}
+                        </p>
+                        <p
+                          style={{
+                            fontSize: fonts.sm,
+                            color: colors.textSecondary,
+                          }}
+                        >
+                          {alarm.description}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* All Fleet Alarms Table */}
+              <div className="space-y-3">
+                <h3
+                  style={{ fontSize: fonts.lg, color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  All Shop-Floor Active Alarms ({fleetFallbackAlerts.length})
+                </h3>
+
+                <div
+                  style={{
+                    backgroundColor: colors.bgPrimary,
+                    borderColor: colors.border,
+                  }}
+                  className="border rounded-xl overflow-x-auto"
+                >
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr
+                        style={{ borderColor: colors.border }}
+                        className="border-b"
+                      >
+                        {[
+                          "Machine ID",
+                          "Alarm #",
+                          "Severity",
+                          "Title",
+                          "Full Diagnostic Description",
+                          "Timestamp",
+                        ].map((col) => (
+                          <th
+                            key={col}
+                            style={{
+                              fontSize: fonts.xs,
+                              color: colors.textMuted,
+                            }}
+                            className="p-4 uppercase font-bold"
+                          >
+                            {col}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {fleetFallbackAlerts.map((item, idx) => (
+                        <tr
+                          key={idx}
+                          style={{ borderColor: colors.border }}
+                          className="border-b last:border-none"
+                        >
+                          <td
+                            style={{
+                              fontSize: fonts.sm,
+                              color: colors.accent,
+                            }}
+                            className="p-4 font-extrabold"
+                          >
+                            {item.machineId}
+                          </td>
+                          <td
+                            style={{
+                              fontSize: fonts.xs,
+                              color: colors.textPrimary,
+                            }}
+                            className="p-4 font-mono font-bold"
+                          >
+                            #{item.alarmNumber}
+                          </td>
+                          <td style={{ fontSize: fonts.xs }} className="p-4">
+                            <span
+                              className={`px-2.5 py-1 rounded-full font-bold ${
+                                item.severity === "CRITICAL"
+                                  ? "bg-rose-500/15 text-rose-500"
+                                  : item.severity === "WARNING"
+                                  ? "bg-amber-500/15 text-amber-400"
+                                  : "bg-sky-500/15 text-sky-400"
+                              }`}
+                            >
+                              {item.severity}
+                            </span>
+                          </td>
+                          <td
+                            style={{
+                              fontSize: fonts.sm,
+                              color: colors.textPrimary,
+                            }}
+                            className="p-4 font-bold"
+                          >
+                            {item.title}
+                          </td>
+                          <td
+                            style={{
+                              fontSize: fonts.sm,
+                              color: colors.textSecondary,
+                            }}
+                            className="p-4"
+                          >
+                            {item.description}
+                          </td>
+                          <td
+                            style={{
+                              fontSize: fonts.xs,
+                              color: colors.textMuted,
+                            }}
+                            className="p-4 font-mono whitespace-nowrap"
+                          >
+                            {item.timestamp}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

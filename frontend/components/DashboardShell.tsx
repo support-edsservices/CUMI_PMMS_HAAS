@@ -29,7 +29,7 @@ export default function DashboardShell({
         />
 
         {/* Full-bleed responsive container (No max-w-7xl cap for TV screens) */}
-        <main className="flex-1 w-full p-5 md:p-8 xl:p-10">
+        <main className="flex-1 w-full p-2 md:p-3 xl:p-4">
           {isAuthenticated ? (
             children
           ) : (
