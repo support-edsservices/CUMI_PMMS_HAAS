@@ -1,0 +1,250 @@
+
+<!-- This XML file does not appear to have any style information associated with it. The document tree is
+shown below. -->
+<MTConnectStreams xmlns:m="urn:mtconnect.org:MTConnectStreams:1.2"
+    xmlns="urn:mtconnect.org:MTConnectStreams:1.2"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="urn:mtconnect.org:MTConnectStreams:1.2 http://www.mtconnect.org/schemas/MTConnectStreams_1.2.xsd">
+    <Header creationTime="2026-11-28T05:34:02.469Z" sender="NGC" instanceId="1795841782"
+        version="1.2.0.1.2" bufferSize="333" firstSequence="5031" lastSequence="5130"
+        nextSequence="5131" />
+    <Streams>
+        <DeviceStream name="VF-2SS" uuid="000">
+            <ComponentStream component="Controller" componentId="cont1" name="MachineController">
+                <Events>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:39.538Z"
+                        sequence="5031" name="MachineRunTime">45393</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:40.538Z"
+                        sequence="5034" name="MachineRunTime">45394</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:41.538Z"
+                        sequence="5037" name="MachineRunTime">45395</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:42.539Z"
+                        sequence="5039" name="MachineRunTime">45396</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:43.540Z"
+                        sequence="5041" name="MachineRunTime">45397</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:44.540Z"
+                        sequence="5043" name="MachineRunTime">45398</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:45.540Z"
+                        sequence="5045" name="MachineRunTime">45399</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:46.540Z"
+                        sequence="5048" name="MachineRunTime">45400</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:47.540Z"
+                        sequence="5051" name="MachineRunTime">45401</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:48.541Z"
+                        sequence="5054" name="MachineRunTime">45402</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:49.541Z"
+                        sequence="5057" name="MachineRunTime">45403</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:50.541Z"
+                        sequence="5059" name="MachineRunTime">45404</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:51.540Z"
+                        sequence="5062" name="MachineRunTime">45405</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:52.540Z"
+                        sequence="5064" name="MachineRunTime">45406</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:53.540Z"
+                        sequence="5067" name="MachineRunTime">45407</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:54.540Z"
+                        sequence="5070" name="MachineRunTime">45408</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:55.541Z"
+                        sequence="5073" name="MachineRunTime">45409</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:56.541Z"
+                        sequence="5075" name="MachineRunTime">45410</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:57.540Z"
+                        sequence="5079" name="MachineRunTime">45411</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:58.540Z"
+                        sequence="5081" name="MachineRunTime">45412</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:31:59.540Z"
+                        sequence="5083" name="MachineRunTime">45413</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:00.541Z"
+                        sequence="5085" name="MachineRunTime">45414</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:01.542Z"
+                        sequence="5087" name="MachineRunTime">45415</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:02.542Z"
+                        sequence="5090" name="MachineRunTime">45416</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:03.543Z"
+                        sequence="5092" name="MachineRunTime">45417</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:04.543Z"
+                        sequence="5094" name="MachineRunTime">45418</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:05.543Z"
+                        sequence="5096" name="MachineRunTime">45419</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:06.543Z"
+                        sequence="5098" name="MachineRunTime">45420</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:07.543Z"
+                        sequence="5100" name="MachineRunTime">45421</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:08.543Z"
+                        sequence="5102" name="MachineRunTime">45422</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:09.543Z"
+                        sequence="5104" name="MachineRunTime">45423</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:10.543Z"
+                        sequence="5107" name="MachineRunTime">45424</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:11.543Z"
+                        sequence="5110" name="MachineRunTime">45425</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:12.543Z"
+                        sequence="5112" name="MachineRunTime">45426</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:13.543Z"
+                        sequence="5114" name="MachineRunTime">45427</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:14.544Z"
+                        sequence="5117" name="MachineRunTime">45428</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:15.544Z"
+                        sequence="5120" name="MachineRunTime">45429</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:16.544Z"
+                        sequence="5123" name="MachineRunTime">45430</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:17.545Z"
+                        sequence="5125" name="MachineRunTime">45431</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:18.546Z"
+                        sequence="5127" name="MachineRunTime">45432</Message>
+                    <Message dataItemId="machineruntime" timestamp="2026-11-28T05:32:19.547Z"
+                        sequence="5129" name="MachineRunTime">45433</Message>
+                </Events>
+            </ComponentStream>
+            <ComponentStream component="Axis" componentId="x_axis" name="X">
+                <Samples>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:31:39.538Z" sequence="5032"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00357</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:31:40.538Z" sequence="5035"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00362</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:31:45.540Z" sequence="5046"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00357</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:31:46.541Z" sequence="5049"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00352</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:31:47.541Z" sequence="5052"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00343</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:31:48.541Z" sequence="5055"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00352</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:31:50.541Z" sequence="5060"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00357</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:31:52.540Z" sequence="5065"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00343</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:31:53.540Z" sequence="5068"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00352</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:31:54.541Z" sequence="5071"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00357</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:31:56.541Z" sequence="5076"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00362</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:32:13.544Z" sequence="5115"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00357</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:32:14.544Z" sequence="5118"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00352</PathPosition>
+                    <PathPosition dataItemId="x_axis_actual_position"
+                        timestamp="2026-11-28T05:32:15.544Z" sequence="5121"
+                        name="X_Axis_Actual_Position" subType="ACTUAL">-0.00357</PathPosition>
+                </Samples>
+            </ComponentStream>
+            <ComponentStream component="Controloptionsfeatures" componentId="cof"
+                name="ControlOptionsFeatures">
+                <Events>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:40.537Z" sequence="5033"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:41.537Z" sequence="5036"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:42.538Z" sequence="5038"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:43.540Z" sequence="5040"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:44.540Z" sequence="5042"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:45.540Z" sequence="5044"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:46.540Z" sequence="5047"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:47.540Z" sequence="5050"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:48.540Z" sequence="5053"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:49.540Z" sequence="5056"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:50.540Z" sequence="5058"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:51.539Z" sequence="5061"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:52.540Z" sequence="5063"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:53.540Z" sequence="5066"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:54.540Z" sequence="5069"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:55.540Z" sequence="5072"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:56.540Z" sequence="5074"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:57.540Z" sequence="5078"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:58.539Z" sequence="5080"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:31:59.539Z" sequence="5082"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:00.540Z" sequence="5084"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:01.541Z" sequence="5086"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:02.542Z" sequence="5089"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:03.542Z" sequence="5091"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:04.542Z" sequence="5093"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:05.542Z" sequence="5095"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:06.542Z" sequence="5097"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:07.542Z" sequence="5099"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:08.542Z" sequence="5101"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:09.542Z" sequence="5103"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:10.542Z" sequence="5106"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:11.543Z" sequence="5109"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:12.543Z" sequence="5111"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:13.543Z" sequence="5113"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:14.543Z" sequence="5116"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:15.543Z" sequence="5119"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:16.543Z" sequence="5122"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:17.544Z" sequence="5124"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:18.545Z" sequence="5126"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:19.546Z" sequence="5128"
+                        name="RtcpEnabled">null</Message>
+                    <Message dataItemId="rtcp" timestamp="2026-11-28T05:32:20.547Z"
+                        sequence="5130" name="RtcpEnabled">null</Message>
+                </Events>
+            </ComponentStream>
+            <ComponentStream component="Axis" componentId="y_axis" name="Y">
+                <Samples>
+                    <PathPosition dataItemId="y_axis_actual_position"
+                        timestamp="2026-11-28T05:31:56.541Z" sequence="5077"
+                        name="Y_Axis_Actual_Position" subType="ACTUAL">0.03479</PathPosition>
+                    <PathPosition dataItemId="y_axis_actual_position"
+                        timestamp="2026-11-28T05:32:01.542Z" sequence="5088"
+                        name="Y_Axis_Actual_Position" subType="ACTUAL">0.03484</PathPosition>
+                    <PathPosition dataItemId="y_axis_actual_position"
+                        timestamp="2026-11-28T05:32:09.543Z" sequence="5105"
+                        name="Y_Axis_Actual_Position" subType="ACTUAL">0.03479</PathPosition>
+                    <PathPosition dataItemId="y_axis_actual_position"
+                        timestamp="2026-11-28T05:32:10.543Z" sequence="5108"
+                        name="Y_Axis_Actual_Position" subType="ACTUAL">0.03484</PathPosition>
+                </Samples>
+            </ComponentStream>
+        </DeviceStream>
+    </Streams>
+</MTConnectStreams>

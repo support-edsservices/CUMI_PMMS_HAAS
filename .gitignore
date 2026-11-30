@@ -1,0 +1,89 @@
+
+# ==============================
+# Python
+# ==============================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual Environments (Any Location)
+venv/
+.venv/
+env/
+ENV/
+
+# Python Environment Variables
+.env
+.env.*
+!.env.example
+
+# ==============================
+# Node.js / Next.js
+# ==============================
+node_modules/
+.next/
+out/
+build/
+dist/
+.turbo/
+.vercel/
+.next-cache/
+
+# NPM / Package Manager
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.npm/
+
+# ==============================
+# Environment Files
+# ==============================
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# ==============================
+# IDE / Editor
+# ==============================
+.vscode/
+.idea/
+*.suo
+*.user
+*.swp
+*.swo
+
+# ==============================
+# Operating System
+# ==============================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ==============================
+# Logs
+# ==============================
+*.log
+logs/
+
+# ==============================
+# Temporary Files
+# ==============================
+*.tmp
+*.temp
+*.bak
+*.old
+
+# ==============================
+# Build / Cache
+# ==============================
+.cache/
+.parcel-cache/
+coverage/

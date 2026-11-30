@@ -1,0 +1,10 @@
+<!-- This XML file does not appear to have any style information associated with it. The document
+tree is shown below. -->
+<MTConnectAssets xmlns:m="urn:mtconnect.org:MTConnectAssets:1.2"
+    xmlns="urn:mtconnect.org:MTConnectAssets:1.2"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="urn:mtconnect.org:MTConnectAssets:1.2 http://www.mtconnect.org/schemas/MTConnectAssets_1.2.xsd">
+    <Header creationTime="2026-11-28T05:35:03.131Z" sender="NGC" instanceId="1795841782"
+        version="1.2.0.1.2" assetBufferSize="0" assetCount="0" />
+    <Assets />
+</MTConnectAssets>
