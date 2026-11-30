@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
+import DashboardShell from "@/components/DashboardShell";
 
 export const metadata: Metadata = {
   title: "AXIUM OS | Industrial Fleet Command",
@@ -17,7 +18,9 @@ export default function RootLayout({
     <html lang="en">
       <body>
         <AuthProvider>
-          <ThemeProvider>{children}</ThemeProvider>
+          <ThemeProvider>
+            <DashboardShell>{children}</DashboardShell>
+          </ThemeProvider>
         </AuthProvider>
       </body>
     </html>
