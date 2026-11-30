@@ -15,19 +15,8 @@ import {
   ArrowRight,
   X,
   ChevronDown,
-  TrendingUp,
+  Crosshair,
 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from "recharts";
 import { useTheme } from "@/context/ThemeContext";
 import { FLEET_MACHINES_10, FleetMachine } from "@/data/mockMachines";
 
@@ -75,7 +64,7 @@ export default function MachineWiseInspectorPage() {
       ? "#0ea5e9"
       : "#f59e0b";
 
-  // 1. Spindle Gauge Arc Math (Semi-circle)
+  // Spindle Gauge Arc Math (Semi-circle)
   const spindleRatio = Math.min(
     1,
     Math.max(0, activeMachine.spindleSpeed / activeMachine.maxSpindleSpeed)
@@ -86,28 +75,7 @@ export default function MachineWiseInspectorPage() {
   const strokeDashoffset = circumference * (1 - spindleRatio);
   const needleAngle = -90 + spindleRatio * 180;
 
-  // 2. Time-Series Data for Servo Axis Load (X, Y, Z)
-  const axisTrendData = useMemo(() => {
-    const times = ["10:00", "10:04", "10:08", "10:12", "10:16", "10:20"];
-    const offsets = [-4, 6, 12, -2, 4, 0];
-    return times.map((time, i) => ({
-      time,
-      X: Math.min(
-        100,
-        Math.max(0, activeMachine.xAxisLoad + (activeMachine.xAxisLoad > 0 ? offsets[i] : 0))
-      ),
-      Y: Math.min(
-        100,
-        Math.max(0, activeMachine.yAxisLoad + (activeMachine.yAxisLoad > 0 ? offsets[(i + 2) % 6] : 0))
-      ),
-      Z: Math.min(
-        100,
-        Math.max(0, activeMachine.zAxisLoad + (activeMachine.zAxisLoad > 0 ? offsets[(i + 4) % 6] : 0))
-      ),
-    }));
-  }, [activeMachine]);
-
-  // 3. Cycle Time Details (Minutes) + Area Chart Data
+  // Cycle Time Details (Minutes)
   const thisCycleMin = Number((activeMachine.thisCycleSec / 60).toFixed(1));
   const lastCycleMin = Number((activeMachine.lastCycleSec / 60).toFixed(1));
   const remCycleMin = Number((activeMachine.cycleRemainingSec / 60).toFixed(1));
@@ -115,18 +83,63 @@ export default function MachineWiseInspectorPage() {
     ((activeMachine.lastCycleSec + activeMachine.thisCycleSec) / 120).toFixed(1)
   );
 
-  const cycleTrendData = useMemo(() => {
-    const base = Math.max(4, thisCycleMin || 8);
-    return [
-      { time: "10:00", val: Number((base * 0.55).toFixed(1)) },
-      { time: "10:05", val: Number((base * 0.85).toFixed(1)) },
-      { time: "10:10", val: Number((base * 0.8).toFixed(1)) },
-      { time: "10:15", val: Number((base * 1.05).toFixed(1)) },
-      { time: "10:20", val: thisCycleMin },
-    ];
-  }, [thisCycleMin]);
+  // Servo Axis Load & Override Bars (Matching image_471063.png)
+  const loadAndOverrideBars = [
+    {
+      label: "X_Axis_Load",
+      value: activeMachine.xAxisLoad,
+      max: 100,
+      color: "#06b6d4",
+    },
+    {
+      label: "Y_Axis_Load",
+      value: activeMachine.yAxisLoad,
+      max: 100,
+      color: "#10b981",
+    },
+    {
+      label: "Z_Axis_Load",
+      value: activeMachine.zAxisLoad,
+      max: 100,
+      color: "#f59e0b",
+    },
+    {
+      label: "RapidOverride",
+      value: activeMachine.rapidOverride,
+      max: 100,
+      color: "#8b5cf6",
+    },
+    {
+      label: "FeedrateOverride",
+      value: activeMachine.feedrateOverride,
+      max: 150,
+      color: "#3b82f6",
+    },
+  ];
 
-  // 4. Alarms Table Rows (Selected machine alarms + recent fleet history)
+  // XYZ Live Position Coordinates
+  const axisPositions = [
+    {
+      axis: "X_Axis_Position",
+      short: "X",
+      value: activeMachine.xPosition.toFixed(3),
+      color: "#06b6d4",
+    },
+    {
+      axis: "Y_Axis_Position",
+      short: "Y",
+      value: activeMachine.yPosition.toFixed(3),
+      color: "#10b981",
+    },
+    {
+      axis: "Z_Axis_Position",
+      short: "Z",
+      value: activeMachine.zPosition.toFixed(3),
+      color: "#f59e0b",
+    },
+  ];
+
+  // Alarms Table Rows
   const alarmTableRows = useMemo(() => {
     const machineRows = activeMachine.alarms.map((a) => ({
       time: a.timeShort,
@@ -184,7 +197,6 @@ export default function MachineWiseInspectorPage() {
         }}
         className="border rounded-2xl px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
       >
-        {/* Left: Selected Machine Title */}
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2.5">
             <h1
@@ -211,9 +223,8 @@ export default function MachineWiseInspectorPage() {
           </span>
         </div>
 
-        {/* Right Corner: Search Input + Select Machine Dropdown Only */}
+        {/* Right Corner: Search Input + Select Machine Dropdown */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          {/* Search Box */}
           <div className="relative w-full sm:w-56">
             <Search
               style={{ color: colors.textMuted }}
@@ -234,7 +245,6 @@ export default function MachineWiseInspectorPage() {
             />
           </div>
 
-          {/* Machine Select Dropdown */}
           <div className="relative w-full sm:w-56">
             <select
               value={activeMachine.id}
@@ -266,7 +276,7 @@ export default function MachineWiseInspectorPage() {
       </div>
 
       {/* =====================================================================
-          ROW 2: 6 TOP STATS (Kept Exact as Requested)
+          ROW 2: 6 TOP STATS
       ===================================================================== */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 w-full">
         <div
@@ -425,10 +435,10 @@ export default function MachineWiseInspectorPage() {
       </div>
 
       {/* =====================================================================
-          ROW 3: 3-CARD VISUAL ROW (Spindle Gauge | Servo Axis Load | Cycle Time Details)
+          ROW 3: SPINDLE GAUGE | SERVO AXIS LOAD & OVERRIDE BARS | CYCLE & XYZ POS
       ===================================================================== */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 w-full">
-        {/* Card 1 (4 cols): Spindle Live vs. Max Speed Gauge */}
+        {/* Column 1 (4 cols): Spindle Live vs. Max Speed Gauge */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
           className="xl:col-span-4 border rounded-2xl p-5 flex flex-col justify-between"
@@ -460,7 +470,6 @@ export default function MachineWiseInspectorPage() {
                   </linearGradient>
                 </defs>
 
-                {/* Track */}
                 <path
                   d="M 26 108 A 84 84 0 0 1 194 108"
                   fill="none"
@@ -469,7 +478,6 @@ export default function MachineWiseInspectorPage() {
                   strokeLinecap="round"
                 />
 
-                {/* Active Progress */}
                 <path
                   d="M 26 108 A 84 84 0 0 1 194 108"
                   fill="none"
@@ -481,7 +489,6 @@ export default function MachineWiseInspectorPage() {
                   style={{ transition: "stroke-dashoffset 0.5s ease" }}
                 />
 
-                {/* Needle */}
                 <g
                   transform={`translate(110, 108) rotate(${needleAngle})`}
                   style={{ transition: "transform 0.5s ease" }}
@@ -497,7 +504,6 @@ export default function MachineWiseInspectorPage() {
                   />
                 </g>
 
-                {/* 0 RPM & Max RPM Labels */}
                 <text
                   x="12"
                   y="124"
@@ -518,7 +524,6 @@ export default function MachineWiseInspectorPage() {
                 </text>
               </svg>
 
-              {/* Center Live RPM Readout */}
               <div className="absolute inset-x-0 bottom-3 text-center">
                 <p
                   style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
@@ -535,7 +540,6 @@ export default function MachineWiseInspectorPage() {
               </div>
             </div>
 
-            {/* Bottom Green Capacity Pill */}
             <div className="mt-3 px-5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30">
               <span
                 style={{ fontSize: fonts.xs }}
@@ -547,211 +551,185 @@ export default function MachineWiseInspectorPage() {
           </div>
         </div>
 
-        {/* Card 2 (4 cols): Servo Axis Load Multi-Line Chart (X, Y, Z) */}
+        {/* Column 2 (4 cols): Servo Axis Load & Override Diagram (Horizontal Bars) */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
           className="xl:col-span-4 border rounded-2xl p-5 flex flex-col justify-between"
         >
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <TrendingUp
-                style={{ color: colors.accent }}
-                className="h-5 w-5"
-              />
-              <h2
-                style={{ fontSize: fonts.base, color: colors.textPrimary }}
-                className="font-bold"
-              >
-                Servo Axis Load
-              </h2>
-            </div>
+          <h2
+            style={{ fontSize: fonts.sm, color: colors.textPrimary }}
+            className="font-extrabold uppercase tracking-wider mb-3"
+          >
+            Servo Axis Load & Override Diagram
+          </h2>
 
-            {/* Legend: X, Y, Z */}
-            <div
-              style={{ fontSize: fonts.xs }}
-              className="flex items-center gap-3 font-bold"
-            >
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm bg-blue-500" />
-                <span style={{ color: colors.textSecondary }}>X</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />
-                <span style={{ color: colors.textSecondary }}>Y</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" />
-                <span style={{ color: colors.textSecondary }}>Z</span>
-              </span>
-            </div>
-          </div>
+          <div className="space-y-3.5 my-auto">
+            {loadAndOverrideBars.map((bar) => {
+              const fillPct = Math.min(100, (bar.value / bar.max) * 100);
+              return (
+                <div key={bar.label} className="space-y-1.5">
+                  <div
+                    style={{ fontSize: fonts.xs }}
+                    className="flex items-center justify-between font-semibold"
+                  >
+                    <span style={{ color: colors.textPrimary }}>
+                      {bar.label}
+                    </span>
+                    <span
+                      style={{ color: colors.textPrimary }}
+                      className="font-bold"
+                    >
+                      {bar.value}%
+                    </span>
+                  </div>
 
-          <div className="h-48 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={axisTrendData}>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke={colors.chartGrid}
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="time"
-                  stroke={colors.textMuted}
-                  style={{ fontSize: fonts.xs }}
-                />
-                <YAxis
-                  domain={[0, 100]}
-                  ticks={[0, 25, 50, 75, 100]}
-                  unit="%"
-                  stroke={colors.textMuted}
-                  style={{ fontSize: fonts.xs }}
-                  width={36}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: colors.bgSecondary,
-                    borderColor: colors.border,
-                    borderRadius: "10px",
-                    color: colors.textPrimary,
-                    fontSize: fonts.xs,
-                  }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="X"
-                  stroke="#0ea5e9"
-                  strokeWidth={2.5}
-                  dot={false}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="Y"
-                  stroke="#10b981"
-                  strokeWidth={2.5}
-                  dot={false}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="Z"
-                  stroke="#f59e0b"
-                  strokeWidth={2.5}
-                  dot={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+                  <div
+                    style={{ backgroundColor: colors.bgPrimary }}
+                    className="h-2.5 w-full rounded-full overflow-hidden"
+                  >
+                    <div
+                      style={{
+                        width: `${fillPct}%`,
+                        backgroundColor: bar.color,
+                      }}
+                      className="h-full rounded-full transition-all duration-300"
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* Card 3 (4 cols): Cycle Time Details (4 Boxes + Smooth Purple Area Chart) */}
+        {/* Column 3 (4 cols): Cycle Time Details + XYZ Axis Position Details */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="xl:col-span-4 border rounded-2xl p-5 flex flex-col justify-between space-y-3"
+          className="xl:col-span-4 border rounded-2xl p-5 flex flex-col justify-between space-y-4"
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Clock style={{ color: colors.accent }} className="h-5 w-5" />
-              <h2
-                style={{ fontSize: fonts.base, color: colors.textPrimary }}
-                className="font-bold"
-              >
-                Cycle Time Details
-              </h2>
-            </div>
-            <span
-              style={{
-                fontSize: fonts.xs,
-                backgroundColor: colors.bgPrimary,
-                borderColor: colors.border,
-                color: colors.textPrimary,
-              }}
-              className="px-2.5 py-0.5 rounded-lg border font-bold"
-            >
-              {thisCycleMin} min
-            </span>
-          </div>
-
-          {/* 4 Metric Mini-Boxes */}
-          <div className="grid grid-cols-4 gap-2">
-            {[
-              { label: "This Cycle", val: `${thisCycleMin} min` },
-              { label: "Last Cycle", val: `${lastCycleMin} min` },
-              { label: "Remaining", val: `${remCycleMin} min` },
-              { label: "Accumulated", val: `${accCycleMin} min` },
-            ].map((box) => (
-              <div
-                key={box.label}
+          {/* Top Half: Cycle Time Details */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Clock style={{ color: colors.accent }} className="h-5 w-5" />
+                <h2
+                  style={{ fontSize: fonts.base, color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  Cycle Time Details
+                </h2>
+              </div>
+              <span
                 style={{
+                  fontSize: fonts.xs,
                   backgroundColor: colors.bgPrimary,
                   borderColor: colors.border,
+                  color: colors.textPrimary,
                 }}
-                className="p-2 rounded-xl border text-center"
+                className="px-2.5 py-0.5 rounded-lg border font-bold"
               >
-                <p
-                  style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                  className="truncate"
+                {thisCycleMin} min
+              </span>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              {[
+                { label: "This Cycle", val: `${thisCycleMin} min` },
+                { label: "Last Cycle", val: `${lastCycleMin} min` },
+                { label: "Remaining", val: `${remCycleMin} min` },
+                { label: "Accumulated", val: `${accCycleMin} min` },
+              ].map((box) => (
+                <div
+                  key={box.label}
+                  style={{
+                    backgroundColor: colors.bgPrimary,
+                    borderColor: colors.border,
+                  }}
+                  className="p-1 rounded-xl border text-center"
                 >
-                  {box.label}
-                </p>
-                <p
-                  style={{ fontSize: fonts.xs, color: colors.textPrimary }}
-                  className="font-extrabold mt-0.5"
-                >
-                  {box.val}
-                </p>
-              </div>
-            ))}
+                  <p
+                    style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                    className="truncate"
+                  >
+                    {box.label}
+                  </p>
+                  <p
+                    style={{ fontSize: fonts.xs, color: colors.textPrimary }}
+                    className="font-extrabold mt-0.5"
+                  >
+                    {box.val}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
 
-          {/* Smooth Purple Area Trend Chart */}
-          <div className="h-32 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={cycleTrendData}>
-                <defs>
-                  <linearGradient
-                    id="cyclePurpleGrad"
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.45} />
-                    <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke={colors.chartGrid}
-                  vertical={false}
+          {/* Bottom Half: XYZ Axis Position Details (Replaces Area Chart) */}
+          <div
+            style={{ borderColor: colors.border }}
+            className="pt-3.5 border-t space-y-2.5"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Crosshair
+                  style={{ color: colors.accent }}
+                  className="h-4 w-4"
                 />
-                <XAxis
-                  dataKey="time"
-                  stroke={colors.textMuted}
-                  style={{ fontSize: fonts.xs }}
-                />
-                <YAxis
-                  stroke={colors.textMuted}
-                  style={{ fontSize: fonts.xs }}
-                  width={26}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: colors.bgSecondary,
-                    borderColor: colors.border,
-                    borderRadius: "10px",
-                    color: colors.textPrimary,
-                    fontSize: fonts.xs,
+                <h3
+                  style={{ fontSize: fonts.sm, color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  XYZ Axis Position (Machine Coordinates)
+                </h3>
+              </div>
+              <span
+                style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                className="font-mono"
+              >
+                mm
+              </span>
+            </div>
+
+           <div className="grid grid-cols-3 gap-2.5">
+              {axisPositions.map((pos) => (
+                <div
+                  key={pos.axis}
+                  style={{
+                    backgroundColor: colors.bgPrimary,
+                    borderTopWidth: "3px",
+                    borderTopColor: pos.color,
+                    borderRightColor: colors.border,
+                    borderBottomColor: colors.border,
+                    borderLeftColor: colors.border,
                   }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="val"
-                  name="Cycle (min)"
-                  stroke="#8b5cf6"
-                  strokeWidth={2.5}
-                  fill="url(#cyclePurpleGrad)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+                  className="p-3 rounded-xl border"
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                      className="font-mono font-bold"
+                    >
+                      {pos.short}-Axis
+                    </span>
+                    <span
+                      style={{ backgroundColor: pos.color }}
+                      className="h-2 w-2 rounded-full"
+                    />
+                  </div>
+                  <p
+                    style={{ fontSize: fonts.base, color: colors.textPrimary }}
+                    className="font-mono font-extrabold mt-1"
+                  >
+                    {pos.value}
+                  </p>
+                  <p
+                    style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                    className="truncate mt-0.5"
+                  >
+                    {pos.axis}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -760,7 +738,7 @@ export default function MachineWiseInspectorPage() {
           ROW 4: MACHINE OVERVIEW CARD (LEFT) + ACTIVE ALARMS TABLE (RIGHT)
       ===================================================================== */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 w-full">
-        {/* Left (6 cols): Machine Overview with CNC Image & Key Specs */}
+        {/* Left (6 cols): Machine Overview */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
           className="xl:col-span-6 border rounded-2xl p-5 flex flex-col justify-between"
@@ -776,14 +754,12 @@ export default function MachineWiseInspectorPage() {
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-6">
-            {/* Haas Machine Photo */}
             <img
               src="/machine-status.png"
               alt={activeMachine.id}
               className="w-44 h-36 rounded-xl object-cover border border-slate-700/60 shrink-0"
             />
 
-            {/* Machine Name + Status Badge + 5 Parameter Rows */}
             <div className="flex-1 w-full space-y-3">
               <div className="flex flex-wrap items-center gap-3">
                 <h3
@@ -846,7 +822,7 @@ export default function MachineWiseInspectorPage() {
           </div>
         </div>
 
-        {/* Right (6 cols): Active Alarms Table + View All → */}
+        {/* Right (6 cols): Active Alarms Table */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
           className="xl:col-span-6 border rounded-2xl p-5 flex flex-col justify-between"

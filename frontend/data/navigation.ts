@@ -35,25 +35,12 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
     badge: "Live",
   },
   {
-    id: "major-machines",
-    label: "Major Machines Matrix",
+    id: "all-telemetry",
+    label: "All Machines Overview",
     href: "/machines",
-    icon: Cpu,
-    badge: "5",
-    children: [
-      {
-        id: "all-telemetry",
-        label: "All Machines Overview",
-        href: "/machines",
-        icon: Layers,
-      },
-      {
-        id: "axis-overrides",
-        label: "Axis Loads & Overrides",
-        href: "/telemetry",
-        icon: Gauge,
-      },
-    ],
+    icon: Layers,
+    badge: "",
+    
   },
   {
     id: "telemetry-detail",

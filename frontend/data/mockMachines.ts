@@ -26,8 +26,11 @@ export interface FleetMachine {
   xAxisLoad: number; // %
   yAxisLoad: number; // %
   zAxisLoad: number; // %
+  xPosition: number; // mm
+  yPosition: number; // mm
+  zPosition: number; // mm
   machineRunTimeHrs: number; // Total Hours Running Today
-  accumulatedTimeHrs: number; // Total Hours Running (Lifetime/Shift Accumulator)
+  accumulatedTimeHrs: number; // Total Hours Running (Lifetime)
   machineRunTimeSec: number;
   lastCycleSec: number;
   thisCycleSec: number;
@@ -60,6 +63,9 @@ export const FLEET_MACHINES_10: FleetMachine[] = [
     xAxisLoad: 68,
     yAxisLoad: 72,
     zAxisLoad: 55,
+    xPosition: -245.182,
+    yPosition: 118.45,
+    zPosition: -84.015,
     machineRunTimeHrs: 8.2,
     accumulatedTimeHrs: 1428.4,
     machineRunTimeSec: 29520,
@@ -104,6 +110,9 @@ export const FLEET_MACHINES_10: FleetMachine[] = [
     xAxisLoad: 54,
     yAxisLoad: 61,
     zAxisLoad: 49,
+    xPosition: 412.64,
+    yPosition: -190.225,
+    zPosition: -112.5,
     machineRunTimeHrs: 8.8,
     accumulatedTimeHrs: 2110.8,
     machineRunTimeSec: 31680,
@@ -129,6 +138,9 @@ export const FLEET_MACHINES_10: FleetMachine[] = [
     xAxisLoad: 12,
     yAxisLoad: 14,
     zAxisLoad: 18,
+    xPosition: 0.0,
+    yPosition: 0.0,
+    zPosition: 0.0,
     machineRunTimeHrs: 10.4,
     accumulatedTimeHrs: 984.2,
     machineRunTimeSec: 37440,
@@ -164,6 +176,9 @@ export const FLEET_MACHINES_10: FleetMachine[] = [
     xAxisLoad: 0,
     yAxisLoad: 0,
     zAxisLoad: 0,
+    xPosition: -128.41,
+    yPosition: 64.902,
+    zPosition: -42.11,
     machineRunTimeHrs: 8.1,
     accumulatedTimeHrs: 1895.4,
     machineRunTimeSec: 45277,
@@ -217,6 +232,9 @@ export const FLEET_MACHINES_10: FleetMachine[] = [
     xAxisLoad: 44,
     yAxisLoad: 38,
     zAxisLoad: 51,
+    xPosition: -92.34,
+    yPosition: 0.0,
+    zPosition: -215.78,
     machineRunTimeHrs: 6.7,
     accumulatedTimeHrs: 1640.4,
     machineRunTimeSec: 24120,
@@ -242,6 +260,9 @@ export const FLEET_MACHINES_10: FleetMachine[] = [
     xAxisLoad: 61,
     yAxisLoad: 58,
     zAxisLoad: 63,
+    xPosition: 310.125,
+    yPosition: 145.88,
+    zPosition: -198.4,
     machineRunTimeHrs: 8.2,
     accumulatedTimeHrs: 3120.3,
     machineRunTimeSec: 29520,
@@ -267,6 +288,9 @@ export const FLEET_MACHINES_10: FleetMachine[] = [
     xAxisLoad: 8,
     yAxisLoad: 9,
     zAxisLoad: 11,
+    xPosition: 0.0,
+    yPosition: 0.0,
+    zPosition: 0.0,
     machineRunTimeHrs: 10.1,
     accumulatedTimeHrs: 1205.3,
     machineRunTimeSec: 36360,
@@ -292,6 +316,9 @@ export const FLEET_MACHINES_10: FleetMachine[] = [
     xAxisLoad: 71,
     yAxisLoad: 69,
     zAxisLoad: 74,
+    xPosition: -620.45,
+    yPosition: 280.115,
+    zPosition: -156.92,
     machineRunTimeHrs: 8.4,
     accumulatedTimeHrs: 2450.4,
     machineRunTimeSec: 30240,
@@ -317,6 +344,9 @@ export const FLEET_MACHINES_10: FleetMachine[] = [
     xAxisLoad: 49,
     yAxisLoad: 42,
     zAxisLoad: 53,
+    xPosition: -145.6,
+    yPosition: 0.0,
+    zPosition: -310.25,
     machineRunTimeHrs: 8.9,
     accumulatedTimeHrs: 2790.3,
     machineRunTimeSec: 32040,
@@ -342,6 +372,9 @@ export const FLEET_MACHINES_10: FleetMachine[] = [
     xAxisLoad: 0,
     yAxisLoad: 0,
     zAxisLoad: 0,
+    xPosition: 0.0,
+    yPosition: 0.0,
+    zPosition: 0.0,
     machineRunTimeHrs: 8.1,
     accumulatedTimeHrs: 1998.5,
     machineRunTimeSec: 29160,
