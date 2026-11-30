@@ -186,7 +186,7 @@ export default function MachineWiseInspectorPage() {
   );
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full space-y-2">
       {/* =====================================================================
           ROW 1: COMPACT HEADER WITH SEARCH & MACHINE SELECTOR ON RIGHT CORNER
       ===================================================================== */}
@@ -604,7 +604,7 @@ export default function MachineWiseInspectorPage() {
         {/* Column 3 (4 cols): Cycle Time Details + XYZ Axis Position Details */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="xl:col-span-4 border rounded-2xl p-5 flex flex-col justify-between space-y-4"
+          className="xl:col-span-4 border rounded-2xl p-5 flex flex-col gap-4"
         >
           {/* Top Half: Cycle Time Details */}
           <div className="space-y-3">
