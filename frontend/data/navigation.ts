@@ -92,5 +92,20 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
     icon: ShieldAlert,
     badge: "",
   },
+  {
+    id: "Configurations",
+    label: "Configurations",
+    href: "/configurations/machine",
+    icon: Cpu,
+    children: [
+      {
+        id: "MasterEntry",
+        label: "Master Entry",
+        href: "/configurations/machinemaster",
+        icon: Clock,
+      },
+      
+    ],
+  },
   
 ];

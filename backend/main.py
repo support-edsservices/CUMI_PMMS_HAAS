@@ -14,6 +14,11 @@ from config.settings import (
     CORS_ORIGIN_REGEX,
 )
 from routes.auth.auth_routes import router as auth_router
+from routes.configurations.masterEntry import (
+    ensure_machine_master_table,
+    router as master_entry_router,
+)
+
 
 
 @asynccontextmanager
@@ -42,6 +47,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(master_entry_router)
 
 
 @app.get("/health")

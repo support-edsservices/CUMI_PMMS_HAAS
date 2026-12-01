@@ -108,7 +108,17 @@ export default function LoginPage() {
         }}
         className="w-full max-w-md border rounded-2xl p-7 shadow-2xl space-y-6"
       >
-        
+        {/* Dynamic Title: Login vs Sign Up */}
+        <div className="text-center space-y-1.5">
+          
+          <h1
+            style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+            className="font-extrabold tracking-tight"
+          >
+            {tab === "login" ? "Login" : "Sign Up"}
+          </h1>
+          
+        </div>
 
         {/* Mode Tabs: Sign In / Create Account */}
         <div
@@ -150,7 +160,7 @@ export default function LoginPage() {
             className="py-2 rounded-lg font-bold transition flex items-center justify-center gap-2"
           >
             <UserPlus className="h-4 w-4" />
-            Register
+            Sign Up
           </button>
         </div>
 
@@ -341,15 +351,6 @@ export default function LoginPage() {
             )}
           </button>
         </form>
-
-        <p
-          style={{ fontSize: fonts.xs, color: colors.textMuted }}
-          className="text-center leading-relaxed"
-        >
-          Access Token: 15 min • Refresh Session: 7 days
-          <br />
-          Admin &amp; Super Admin roles allow one active session at a time.
-        </p>
       </div>
     </div>
   );

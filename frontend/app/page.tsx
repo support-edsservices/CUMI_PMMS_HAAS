@@ -37,12 +37,6 @@ import {
   MachineRunState,
 } from "@/data/mockMachines";
 
-const OEE_DATA = [
-  { name: "Availability", value: 92.1, color: "#10b981" },
-  { name: "Performance", value: 85.3, color: "#0ea5e9" },
-  { name: "Quality", value: 96.0, color: "#f59e0b" },
-];
-
 export default function FirstPageCommandDashboard() {
   const { fonts, colors, mode } = useTheme();
 
@@ -55,7 +49,7 @@ export default function FirstPageCommandDashboard() {
   const [isAllMachinesModalOpen, setIsAllMachinesModalOpen] = useState(false);
   const [isAlarmsModalOpen, setIsAlarmsModalOpen] = useState(false);
 
-  // Status counts for Top Header Cards
+  // Status counts for Top Header Cards & Fleet Status Pie Chart
   const totalCount = FLEET_MACHINES_10.length;
   const runningCount = FLEET_MACHINES_10.filter(
     (m) => m.status === "Running"
@@ -64,6 +58,18 @@ export default function FirstPageCommandDashboard() {
   const stoppedCount = FLEET_MACHINES_10.filter(
     (m) => m.status === "Stopped"
   ).length;
+  const maintenanceCount = FLEET_MACHINES_10.filter(
+    (m) => m.status === "Maintenance"
+  ).length;
+
+  const fleetPieData = [
+    { name: "Running", value: runningCount, color: "#10b981" },
+    { name: "Idle", value: idleCount, color: "#f59e0b" },
+    { name: "Stopped", value: stoppedCount, color: "#ef4444" },
+    ...(maintenanceCount > 0
+      ? [{ name: "Maintenance", value: maintenanceCount, color: "#6366f1" }]
+      : []),
+  ].filter((item) => item.value > 0);
 
   // Runtime Summary Chart Data (M01..M10)
   const runtimeChartData = FLEET_MACHINES_10.map((m) => ({
@@ -371,7 +377,7 @@ export default function FirstPageCommandDashboard() {
           </div>
         </div>
 
-        {/* Right 4 Columns: Compact Overall OEE Donut Card */}
+        {/* Right 4 Columns: Fleet Status Pie Chart (Total, Running, Idle, Stopped) */}
         <div
           style={{
             backgroundColor: colors.bgCard,
@@ -379,31 +385,50 @@ export default function FirstPageCommandDashboard() {
           }}
           className="xl:col-span-4 border rounded-2xl px-4 py-2.5 flex items-center justify-between gap-4"
         >
-          {/* Donut Ring + Title */}
+          {/* Pie Chart + Title */}
           <div className="flex items-center gap-3 shrink-0">
             <div className="relative h-20 w-20 shrink-0">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
-                    data={OEE_DATA}
+                    data={fleetPieData}
                     dataKey="value"
-                    innerRadius={25}
+                    nameKey="name"
+                    innerRadius={23}
                     outerRadius={36}
                     paddingAngle={3}
                     stroke="none"
+                    isAnimationActive={false}
                   >
-                    {OEE_DATA.map((entry) => (
+                    {fleetPieData.map((entry) => (
                       <Cell key={entry.name} fill={entry.color} />
                     ))}
                   </Pie>
+                  <Tooltip
+                    formatter={(value, name) => [`${value} Machines`, name]}
+                    contentStyle={{
+                      backgroundColor: colors.bgSecondary,
+                      borderColor: colors.border,
+                      borderRadius: "8px",
+                      color: colors.textPrimary,
+                      fontSize: fonts.xs,
+                      padding: "4px 8px",
+                    }}
+                  />
                 </PieChart>
               </ResponsiveContainer>
-              <div className="absolute inset-0 flex items-center justify-center">
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center leading-none">
                 <span
-                  style={{ fontSize: fonts.xs, color: colors.textPrimary }}
+                  style={{ fontSize: fonts.sm, color: colors.textPrimary }}
                   className="font-extrabold"
                 >
-                  87.5%
+                  {totalCount}
+                </span>
+                <span
+                  style={{ fontSize: "9px", color: colors.textMuted }}
+                  className="font-semibold uppercase"
+                >
+                  Total
                 </span>
               </div>
             </div>
@@ -418,21 +443,29 @@ export default function FirstPageCommandDashboard() {
                   style={{ fontSize: fonts.sm, color: colors.textPrimary }}
                   className="font-bold leading-none"
                 >
-                  Overall OEE
+                  Machine Status
                 </h2>
               </div>
               <p
                 style={{ fontSize: fonts.xs, color: colors.textMuted }}
                 className="mt-1"
               >
-                Shift Target: 85.0%
+                Total Machines: {totalCount}
               </p>
             </div>
           </div>
 
-          {/* Availability / Performance / Quality Breakdown */}
-          <div className="flex-1 max-w-[180px] space-y-1">
-            {OEE_DATA.map((metric) => (
+          {/* Running / Idle / Stopped / Maintenance Count Breakdown */}
+          <div className="flex-1 max-w-[190px] space-y-1">
+            {[
+              { name: "Total", count: totalCount, color: "#3b82f6" },
+              { name: "Running", count: runningCount, color: "#10b981" },
+              { name: "Idle", count: idleCount, color: "#f59e0b" },
+              { name: "Stopped", count: stoppedCount, color: "#ef4444" },
+              ...(maintenanceCount > 0
+                ? [{ name: "Maintenance", count: maintenanceCount, color: "#6366f1" }]
+                : []),
+            ].map((metric) => (
               <div
                 key={metric.name}
                 style={{ fontSize: fonts.xs }}
@@ -441,7 +474,7 @@ export default function FirstPageCommandDashboard() {
                 <div className="flex items-center gap-1.5">
                   <span
                     style={{ backgroundColor: metric.color }}
-                    className="h-2 w-2 rounded-full"
+                    className="h-2 w-2 rounded-full shrink-0"
                   />
                   <span style={{ color: colors.textSecondary }}>
                     {metric.name}
@@ -451,7 +484,7 @@ export default function FirstPageCommandDashboard() {
                   style={{ color: colors.textPrimary }}
                   className="font-bold"
                 >
-                  {metric.value.toFixed(1)}%
+                  {metric.count}
                 </span>
               </div>
             ))}
