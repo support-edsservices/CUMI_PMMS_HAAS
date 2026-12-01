@@ -1,12 +1,12 @@
 "use client";
 
 import React from "react";
+import { useRouter } from "next/navigation";
 import {
   Sun,
   Moon,
   LogOut,
   LogIn,
-  RefreshCw,
   Type,
   Menu,
 } from "lucide-react";
@@ -18,8 +18,14 @@ interface TopbarProps {
 }
 
 export default function Topbar({ onToggleSidebar }: TopbarProps) {
+  const router = useRouter();
   const { mode, toggleMode, fontScale, setFontScale, fonts, colors } = useTheme();
-  const { user, isAuthenticated, login, logout } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
+
+  const handleLogout = async () => {
+    await logout();
+    router.replace("/login");
+  };
 
   return (
     <header
@@ -111,7 +117,7 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
               </p>
               <p
                 style={{ fontSize: fonts.xs, color: colors.shellTextMuted }}
-                className="mt-1"
+                className="mt-1 uppercase"
               >
                 {user.role}
               </p>
@@ -130,7 +136,7 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
             </div>
 
             <button
-              onClick={logout}
+              onClick={handleLogout}
               style={{
                 backgroundColor: colors.bgPrimary,
                 borderColor: colors.border,
@@ -145,7 +151,7 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
           </div>
         ) : (
           <button
-            onClick={login}
+            onClick={() => router.push("/login")}
             style={{
               backgroundColor: colors.accentBg,
               borderColor: colors.accent,

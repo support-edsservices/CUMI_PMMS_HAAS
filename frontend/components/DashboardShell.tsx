@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
-import { ShieldCheck, LogIn } from "lucide-react";
+import { Cpu } from "lucide-react";
 
 export default function DashboardShell({
   children,
@@ -13,8 +14,58 @@ export default function DashboardShell({
   children: React.ReactNode;
 }) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const { isAuthenticated, login } = useAuth();
+  const pathname = usePathname();
+  const router = useRouter();
+  const { isAuthenticated, isLoading } = useAuth();
   const { fonts, colors } = useTheme();
+
+  const isLoginRoute = pathname === "/login";
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (!isAuthenticated && !isLoginRoute) {
+      router.replace("/login");
+    } else if (isAuthenticated && isLoginRoute) {
+      router.replace("/");
+    }
+  }, [isLoading, isAuthenticated, isLoginRoute, router]);
+
+  if (isLoading) {
+    return (
+      <div
+        style={{ backgroundColor: colors.bgPrimary }}
+        className="min-h-screen w-full flex flex-col items-center justify-center gap-3"
+      >
+        <div
+          style={{
+            backgroundColor: colors.accentBg,
+            borderColor: colors.accent,
+            color: colors.accent,
+          }}
+          className="h-12 w-12 rounded-xl border flex items-center justify-center animate-pulse"
+        >
+          <Cpu className="h-6 w-6" />
+        </div>
+        <p
+          style={{ fontSize: fonts.sm, color: colors.textSecondary }}
+          className="font-semibold"
+        >
+          Verifying session...
+        </p>
+      </div>
+    );
+  }
+
+  // Render full-screen Login page without Sidebar/Topbar
+  if (isLoginRoute) {
+    if (isAuthenticated) return null;
+    return <>{children}</>;
+  }
+
+  // Never render protected pages until authenticated (pushing to /login)
+  if (!isAuthenticated) {
+    return null;
+  }
 
   return (
     <div className="flex min-h-screen w-full">
@@ -29,52 +80,7 @@ export default function DashboardShell({
         />
 
         {/* Full-bleed responsive container (No max-w-7xl cap for TV screens) */}
-        <main className="flex-1 w-full p-2 md:p-3 xl:p-4">
-          {isAuthenticated ? (
-            children
-          ) : (
-            <div
-              style={{
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
-              }}
-              className="mt-16 max-w-md mx-auto p-8 rounded-2xl border text-center space-y-4"
-            >
-              <div
-                style={{
-                  backgroundColor: colors.accentBg,
-                  color: colors.accent,
-                }}
-                className="h-12 w-12 rounded-xl mx-auto flex items-center justify-center"
-              >
-                <ShieldCheck className="h-6 w-6" />
-              </div>
-              <h2
-                style={{ fontSize: fonts.xl, color: colors.textPrimary }}
-                className="font-bold"
-              >
-                Operator Session Locked
-              </h2>
-              <p style={{ fontSize: fonts.sm, color: colors.textSecondary }}>
-                Sign in with your plant operator credentials to view live CNC
-                telemetry and machine status controls.
-              </p>
-              <button
-                onClick={login}
-                style={{
-                  backgroundColor: colors.accentBg,
-                  borderColor: colors.accent,
-                  color: colors.accent,
-                  fontSize: fonts.sm,
-                }}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border font-semibold"
-              >
-                <LogIn className="h-4 w-4" />
-                Sign In as Operator
-              </button>
-            </div>
-          )}
-        </main>
+        <main className="flex-1 w-full p-2 md:p-3 xl:p-4">{children}</main>
       </div>
     </div>
   );
