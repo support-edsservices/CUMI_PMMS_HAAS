@@ -78,6 +78,8 @@ export interface LiveFleetMachine {
   alarms: MachineAlarm[];
 }
 
+const POLL_INTERVAL_MS = 30000; // Fetch once every 30 seconds
+
 export default function FirstPageCommandDashboard() {
   const { fonts, colors, mode } = useTheme();
   const { accessToken } = useAuth();
@@ -87,6 +89,8 @@ export default function FirstPageCommandDashboard() {
   const [sparkHistory, setSparkHistory] = useState<Record<number, number[]>>({});
 
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastSynced, setLastSynced] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Full-Screen Dialog States
@@ -94,6 +98,7 @@ export default function FirstPageCommandDashboard() {
   const [isAlarmsModalOpen, setIsAlarmsModalOpen] = useState(false);
 
   const isFirstLoad = useRef(true);
+  const isFetchingRef = useRef(false);
 
   const authHeaders = useCallback((): HeadersInit => {
     const token =
@@ -108,7 +113,15 @@ export default function FirstPageCommandDashboard() {
   }, [accessToken]);
 
   const fetchLiveDashboard = useCallback(async () => {
-    if (isFirstLoad.current) setIsLoading(true);
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+
+    if (isFirstLoad.current) {
+      setIsLoading(true);
+    } else {
+      setIsRefreshing(true);
+    }
+
     try {
       const res = await fetch(`${BASE_URL}/api/live/dashboard`, {
         method: "GET",
@@ -123,6 +136,7 @@ export default function FirstPageCommandDashboard() {
       const list: LiveFleetMachine[] = data.machines || [];
       setMachines(list);
       setErrorMsg(null);
+      setLastSynced(new Date().toLocaleTimeString());
 
       // Maintain rolling 12-point sparkline buffer per machine SL_NO
       setSparkHistory((prev) => {
@@ -134,7 +148,7 @@ export default function FirstPageCommandDashboard() {
         return next;
       });
 
-      // Default selection to first machine if none selected or if deleted
+      // Preserve currently selected machine across refreshes
       setSelectedSlNo((prevSl) => {
         if (prevSl !== null && list.some((m) => m.sl_no === prevSl)) {
           return prevSl;
@@ -147,15 +161,33 @@ export default function FirstPageCommandDashboard() {
       );
     } finally {
       setIsLoading(false);
+      setIsRefreshing(false);
       isFirstLoad.current = false;
+      isFetchingRef.current = false;
     }
   }, [authHeaders]);
 
-  // Initial fetch + 5-second live polling
+  // Initial fetch + 30-second live polling (pauses when tab is hidden)
   useEffect(() => {
     fetchLiveDashboard();
-    const timer = setInterval(fetchLiveDashboard, 5000);
-    return () => clearInterval(timer);
+
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchLiveDashboard();
+      }
+    }, POLL_INTERVAL_MS);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        fetchLiveDashboard();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [fetchLiveDashboard]);
 
   const selectedMachine =
@@ -668,18 +700,21 @@ export default function FirstPageCommandDashboard() {
               style={{ fontSize: fonts.xs, color: colors.textMuted }}
               className="hidden sm:inline"
             >
-              (Click any machine card to inspect live JSON telemetry below)
+              (Auto-refreshes every 30s{lastSynced ? ` • Last synced: ${lastSynced}` : ""})
             </span>
           </div>
 
           <div className="flex items-center gap-3">
             <button
               onClick={fetchLiveDashboard}
+              disabled={isRefreshing}
               style={{ fontSize: fonts.xs, color: colors.textSecondary }}
-              className="inline-flex items-center gap-1.5 font-semibold hover:opacity-80 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 font-semibold hover:opacity-80 transition cursor-pointer disabled:opacity-50"
               title="Refresh Now"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+              />
               <span>Sync</span>
             </button>
 

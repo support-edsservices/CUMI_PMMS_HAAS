@@ -95,7 +95,7 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
   {
     id: "Configurations",
     label: "Configurations",
-    href: "/configurations/machine",
+    href: "/configurations/machinemaster",
     icon: Cpu,
     children: [
       {

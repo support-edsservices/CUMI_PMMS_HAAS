@@ -71,7 +71,6 @@ def _parse_alarms(raw_alarms: Any) -> list[dict[str, str]]:
         message = str(item.get("message", "")).strip()
         timestamp = str(item.get("timestamp", "")).strip()
 
-        # Infer severity from message keywords
         msg_upper = message.upper()
         if any(k in msg_upper for k in ("EMERGENCY", "SERVO", "FAULT", "OVERLOAD", "CRASH")):
             severity = "CRITICAL"
@@ -80,7 +79,6 @@ def _parse_alarms(raw_alarms: Any) -> list[dict[str, str]]:
         else:
             severity = "INFO"
 
-        # Extract short HH:MM from ISO timestamp (e.g. "2026-11-28T04:56:24.093Z" -> "04:56")
         time_short = timestamp[11:16] if len(timestamp) >= 16 else ""
 
         parsed.append(
@@ -163,7 +161,6 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
 
     status_label = _derive_dashboard_status(availability, run_status, condition, estop)
 
-    # MachineRunTime and LastCycle/ThisCycle in MTConnect NGC are in seconds -> convert to hours
     run_time_sec = _safe_float(values.get("MachineRunTime"), 0.0)
     spindle_time_sec = _safe_float(values.get("SpindleTime"), 0.0)
 
