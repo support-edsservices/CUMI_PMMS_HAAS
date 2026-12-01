@@ -1,4 +1,5 @@
 # backend/routes/live/liveDashboard.py
+# ORIGINAL LOGIC + DEBUG PRINTS (set DEBUG = False to silence)
 
 import json
 from pathlib import Path
@@ -9,6 +10,15 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from config.db_config import db_cursor
 from config.settings import DB_MASTER, MACHINE_MASTER_TABLE, ONLINE_JSON_PATH
 from utils.security import get_current_user
+
+DEBUG = True
+
+
+def dbg(*args: Any) -> None:
+    if DEBUG:
+        # print("[DASH-DEBUG]", *args, flush=True)
+        pass
+
 
 router = APIRouter(
     prefix="/api/live/dashboard",
@@ -44,23 +54,31 @@ def _derive_dashboard_status(
     estop_upper = estop.strip().upper()
 
     if avail_upper != "AVAILABLE":
+        dbg(f"  status rule hit: availability={avail_upper!r} != AVAILABLE -> Stopped")
         return "Stopped"
-    if estop_upper == "TRIGGERED" or cond_upper == "FAULT" or run_upper in (
-        "STOPPED",
-        "INTERRUPTED",
-        "PROGRAM_STOPPED",
-    ):
+    if estop_upper == "TRIGGERED":
+        dbg("  status rule hit: EmergencyStop TRIGGERED -> Stopped")
+        return "Stopped"
+    if cond_upper == "FAULT":
+        dbg("  status rule hit: MachineCondition FAULT -> Stopped")
+        return "Stopped"
+    if run_upper in ("STOPPED", "INTERRUPTED", "PROGRAM_STOPPED"):
+        dbg(f"  status rule hit: RunStatus {run_upper!r} -> Stopped")
         return "Stopped"
     if run_upper in ("ACTIVE", "EXECUTING", "RUNNING"):
+        dbg(f"  status rule hit: RunStatus {run_upper!r} -> Running")
         return "Running"
     if run_upper in ("READY", "IDLE", "FEED_HOLD", "OPTIONAL_STOP"):
+        dbg(f"  status rule hit: RunStatus {run_upper!r} -> Idle")
         return "Idle"
+    dbg(f"  status rule hit: no match for RunStatus {run_upper!r} -> Idle (default)")
     return "Idle"
 
 
 def _parse_alarms(raw_alarms: Any) -> list[dict[str, str]]:
     """Normalizes ActiveAlarms from the MTConnect JSON into frontend alarm objects."""
     if not isinstance(raw_alarms, list):
+        dbg(f"  ActiveAlarms is {type(raw_alarms).__name__}, not list -> no alarms")
         return []
 
     parsed: list[dict[str, str]] = []
@@ -91,19 +109,26 @@ def _parse_alarms(raw_alarms: Any) -> list[dict[str, str]]:
                 "timeShort": time_short,
             }
         )
+    dbg(f"  parsed {len(parsed)} alarm(s)")
     return parsed
 
 
 def _read_machine_json(sl_no: int) -> dict[str, Any] | None:
     """Reads <ONLINE_JSON_PATH>/<sl_no>.json safely."""
     json_file: Path = Path(ONLINE_JSON_PATH) / f"{sl_no}.json"
+    dbg(f"Looking for file: {json_file}")
+    dbg(f"  exists={json_file.exists()} is_file={json_file.is_file()}")
     if not json_file.exists() or not json_file.is_file():
+        dbg("  -> FILE NOT FOUND")
         return None
     try:
         with json_file.open("r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        dbg(f"  -> read OK, top-level keys: {list(data.keys())}")
+        return data
     except Exception as exc:
-        print(f"[LIVE JSON READ ERROR] Failed reading {json_file}: {exc}")
+        # print(f"[LIVE JSON READ ERROR] Failed reading {json_file}: {exc}")
+        dbg(f"  -> READ/PARSE ERROR: {exc}")
         return None
 
 
@@ -116,9 +141,16 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
     ip_address = str(db_row.ip_address).strip() if db_row.ip_address else ""
     port_no = int(db_row.PORT_NO) if db_row.PORT_NO is not None else 0
 
+    dbg("-" * 60)
+    dbg(
+        f"DB row: SL_NO={db_row.SL_NO!r} TAG_NO={db_row.TAG_NO!r} "
+        f"MachineName={db_row.MachineName!r} DisplayName={db_row.DisplayName!r}"
+    )
+
     raw_json = _read_machine_json(sl_no)
 
     if not raw_json:
+        dbg("Returning OFFLINE default payload (jsonFound=False)")
         return {
             "sl_no": sl_no,
             "id": tag_no,
@@ -152,6 +184,7 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
         }
 
     values: dict[str, Any] = raw_json.get("values") or {}
+    # print("-----------------------------------------",values)
     device_info: dict[str, Any] = raw_json.get("device") or {}
 
     availability = str(values.get("Availability", "UNAVAILABLE"))
@@ -159,12 +192,26 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
     condition = str(values.get("MachineCondition", "Normal"))
     estop = str(values.get("EmergencyStop", "ARMED"))
 
+    dbg(f"extracted_at in file = {raw_json.get('extracted_at')!r}")
+    dbg(
+        f"Raw inputs: Availability={availability!r} RunStatus={run_status!r} "
+        f"MachineCondition={condition!r} EmergencyStop={estop!r}"
+    )
+
     status_label = _derive_dashboard_status(availability, run_status, condition, estop)
 
     run_time_sec = _safe_float(values.get("MachineRunTime"), 0.0)
     spindle_time_sec = _safe_float(values.get("SpindleTime"), 0.0)
 
-    return {
+    dbg(
+        f"Raw: SpindleSpeed={values.get('SpindleSpeed')!r} "
+        f"SpindleLoad={values.get('SpindleLoad')!r} "
+        f"MachineRunTime={values.get('MachineRunTime')!r} "
+        f"SpindleTime={values.get('SpindleTime')!r} "
+        f"M30Counter1={values.get('M30Counter1')!r}"
+    )
+
+    payload = {
         "sl_no": sl_no,
         "id": tag_no,
         "order_no": order_no,
@@ -196,6 +243,12 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
         "machineCondition": condition,
         "alarms": _parse_alarms(values.get("ActiveAlarms")),
     }
+    dbg(
+        f"FINAL: status={payload['status']} spindleSpeed={payload['spindleSpeed']} "
+        f"runHrs={payload['machineRunTimeHrs']} spindleHrs={payload['accumulatedTimeHrs']} "
+        f"alarms={len(payload['alarms'])}"
+    )
+    return payload
 
 
 @router.get("")
@@ -206,6 +259,9 @@ def get_all_live_machines(
     Fetches all machines from dbo.MachineMaster and loads each machine's
     live telemetry from <ONLINE_JSON_PATH>/<SL_NO>.json.
     """
+    dbg("=" * 60)
+    dbg(f"GET /api/live/dashboard  | ONLINE_JSON_PATH={ONLINE_JSON_PATH}")
+
     with db_cursor(database=DB_MASTER) as cursor:
         cursor.execute(
             f"""
@@ -216,6 +272,8 @@ def get_all_live_machines(
             """
         )
         rows = cursor.fetchall()
+
+    dbg(f"MachineMaster rows fetched: {len(rows)}")
 
     machines = [_build_machine_payload(r) for r in rows]
 
@@ -232,6 +290,7 @@ def get_single_live_machine(
     _current_user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:
     """Fetches live telemetry for a single machine by SL_NO."""
+    dbg(f"GET /api/live/dashboard/{sl_no}")
     with db_cursor(database=DB_MASTER) as cursor:
         cursor.execute(
             f"""
