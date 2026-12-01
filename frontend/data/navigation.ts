@@ -33,7 +33,7 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
     label: "Run Status & Alarms",
     href: "/",
     icon: LayoutDashboard,
-    badge: "Live",
+    badge: "",
   },
   {
     id: "all-telemetry",
@@ -51,16 +51,36 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
     badge: "",
     
   },
+  // {
+  //   id: "telemetry-detail",
+  //   label: "Cycle & Axis Inspector",
+  //   href: "/telemetry",
+  //   icon: Cpu,
+  //   children: [
+  //     {
+  //       id: "cycle-timers",
+  //       label: "Cycle Timers",
+  //       href: "/telemetry",
+  //       icon: Clock,
+  //     },
+  //   ],
+  // },
   {
-    id: "telemetry-detail",
-    label: "Cycle & Axis Inspector",
-    href: "/telemetry",
+    id: "reports",
+    label: "Reports",
+    href: "/reports/daily",
     icon: Cpu,
     children: [
       {
-        id: "cycle-timers",
-        label: "Cycle Timers",
-        href: "/telemetry",
+        id: "daily",
+        label: "Daily",
+        href: "/reports/daily",
+        icon: Clock,
+      },
+      {
+        id: "Monthly",
+        label: "Monthly",
+        href: "/reports/monthly",
         icon: Clock,
       },
     ],
@@ -70,6 +90,7 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
     label: "Active Alarms",
     href: "/alerts",
     icon: ShieldAlert,
-    badge: "4",
+    badge: "",
   },
+  
 ];

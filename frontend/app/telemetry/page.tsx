@@ -36,9 +36,9 @@ export default function TelemetryInspectorPage() {
   }));
 
   return (
-    <div className="w-full space-y-8">
+    <div className="w-full space-y-2">
       {/* Header + Machine Selector Pills */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
         <div>
           <p
             style={{ fontSize: fonts.xs, color: colors.accent }}
@@ -77,7 +77,7 @@ export default function TelemetryInspectorPage() {
       </div>
 
       {/* Selected Machine Cycle Timers Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 w-full">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 w-full">
         {[
           {
             title: "MachineRunTime",
@@ -131,7 +131,7 @@ export default function TelemetryInspectorPage() {
       </div>
 
       {/* Dual Charts: Fleet X/Y/Z Axis Load & Rapid/Feedrate Overrides */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 w-full">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-2 w-full">
         <div
           style={{
             backgroundColor: colors.bgCard,

@@ -507,7 +507,7 @@ export default function FirstPageCommandDashboard() {
       {/* =====================================================================
           ROW 3: SELECTED MACHINE DETAILS + RUNTIME SUMMARY + RECENT ALERTS
       ===================================================================== */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 w-full">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-2 w-full">
         {/* Left 5 Cols: Selected Machine Details (Updates on Card Click) */}
         <div
           style={{
