@@ -119,7 +119,7 @@ def ensure_auth_tables() -> None:
                     role VARCHAR(30) NOT NULL,
                     is_revoked BIT NOT NULL DEFAULT 0,
                     expires_at DATETIME2(3) NOT NULL,
-                    created_at DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
+                    created_at DATETIME2(3) NOT NULL DEFAULT CAST(DATEADD(MINUTE, 330, SYSUTCDATETIME()) AS DATETIME2(3)),
                     last_refreshed_at DATETIME2(3) NULL,
                     revoked_at DATETIME2(3) NULL,
                     user_agent VARCHAR(255) NULL,

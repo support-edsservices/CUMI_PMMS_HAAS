@@ -1,6 +1,6 @@
 # backend/config/auth_db.py
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from config.db_config import db_cursor
@@ -12,6 +12,8 @@ from config.settings import (
     USER_DETAILS_TABLE,
     USER_SESSIONS_TABLE,
 )
+
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
 
 
 class SingleSessionConflictError(Exception):
@@ -38,9 +40,15 @@ def _row_to_user(row: Any) -> dict[str, Any]:
     }
 
 
-def _to_naive_utc(dt: datetime) -> datetime:
+def now_ist_naive() -> datetime:
+    """Returns current IST (UTC+05:30) as a naive datetime for SQL Server DATETIME2(3)."""
+    return datetime.now(IST_TZ).replace(tzinfo=None)
+
+
+def _to_naive_ist(dt: datetime) -> datetime:
+    """Converts an aware datetime to naive IST (UTC+05:30)."""
     if dt.tzinfo is not None:
-        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt.astimezone(IST_TZ).replace(tzinfo=None)
     return dt
 
 
@@ -114,8 +122,8 @@ def create_session(
       - reject_if_active: raises SingleSessionConflictError if an active unexpired session exists.
     """
     normalized_role = normalize_role(role)
-    expires_utc = _to_naive_utc(expires_at)
-    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    expires_ist = _to_naive_ist(expires_at)
+    now_ist = now_ist_naive()
 
     with db_cursor(database=DB_MASTER) as cursor:
         if normalized_role in SINGLE_LOGIN_ROLES:
@@ -128,7 +136,7 @@ def create_session(
                       AND is_revoked = 0
                       AND expires_at > ?
                     """,
-                    (user_id, now_utc),
+                    (user_id, now_ist),
                 )
                 if cursor.fetchone():
                     raise SingleSessionConflictError(
@@ -143,7 +151,7 @@ def create_session(
                     WHERE user_id = ?
                       AND is_revoked = 0;
                     """,
-                    (now_utc, user_id),
+                    (now_ist, user_id),
                 )
 
         cursor.execute(
@@ -166,8 +174,8 @@ def create_session(
                 session_id,
                 refresh_token_hash,
                 normalized_role,
-                expires_utc,
-                now_utc,
+                expires_ist,
+                now_ist,
                 (user_agent or "")[:255] or None,
                 (ip_address or "")[:64] or None,
             ),
@@ -175,8 +183,8 @@ def create_session(
 
 
 def get_active_session(session_id: str) -> dict[str, Any] | None:
-    """Returns the active, non-revoked, non-expired session row, or None."""
-    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    """Returns the active, non-revoked, non-expired session row (compared in IST), or None."""
+    now_ist = now_ist_naive()
     with db_cursor(database=DB_MASTER) as cursor:
         cursor.execute(
             f"""
@@ -186,7 +194,7 @@ def get_active_session(session_id: str) -> dict[str, Any] | None:
               AND is_revoked = 0
               AND expires_at > ?;
             """,
-            (session_id, now_utc),
+            (session_id, now_ist),
         )
         row = cursor.fetchone()
         if not row:
@@ -207,9 +215,9 @@ def rotate_session_refresh_token(
     new_refresh_token_hash: str,
     new_expires_at: datetime,
 ) -> bool:
-    """Rotates the stored refresh token hash for an active session."""
-    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
-    expires_utc = _to_naive_utc(new_expires_at)
+    """Rotates the stored refresh token hash for an active session (IST timestamps)."""
+    now_ist = now_ist_naive()
+    expires_ist = _to_naive_ist(new_expires_at)
 
     with db_cursor(database=DB_MASTER) as cursor:
         cursor.execute(
@@ -222,13 +230,13 @@ def rotate_session_refresh_token(
               AND is_revoked = 0
               AND expires_at > ?;
             """,
-            (new_refresh_token_hash, expires_utc, now_utc, session_id, now_utc),
+            (new_refresh_token_hash, expires_ist, now_ist, session_id, now_ist),
         )
         return cursor.rowcount > 0
 
 
 def revoke_session(session_id: str) -> None:
-    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    now_ist = now_ist_naive()
     with db_cursor(database=DB_MASTER) as cursor:
         cursor.execute(
             f"""
@@ -238,12 +246,12 @@ def revoke_session(session_id: str) -> None:
             WHERE session_id = ?
               AND is_revoked = 0;
             """,
-            (now_utc, session_id),
+            (now_ist, session_id),
         )
 
 
 def revoke_all_user_sessions(user_id: int) -> None:
-    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    now_ist = now_ist_naive()
     with db_cursor(database=DB_MASTER) as cursor:
         cursor.execute(
             f"""
@@ -253,5 +261,5 @@ def revoke_all_user_sessions(user_id: int) -> None:
             WHERE user_id = ?
               AND is_revoked = 0;
             """,
-            (now_utc, user_id),
+            (now_ist, user_id),
         )

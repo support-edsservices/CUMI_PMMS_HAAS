@@ -108,33 +108,7 @@ export default function LoginPage() {
         }}
         className="w-full max-w-md border rounded-2xl p-7 shadow-2xl space-y-6"
       >
-        {/* Brand Header */}
-        <div className="flex items-center gap-3.5">
-          <div
-            style={{
-              backgroundColor: colors.accentBg,
-              borderColor: colors.accent,
-              color: colors.accent,
-            }}
-            className="h-12 w-12 rounded-xl border flex items-center justify-center shrink-0"
-          >
-            <Cpu className="h-6 w-6" />
-          </div>
-          <div>
-            <h1
-              style={{ fontSize: fonts.xl, color: colors.textPrimary }}
-              className="font-extrabold tracking-tight leading-none"
-            >
-              AXIUM OS • CUMI PMMS
-            </h1>
-            <p
-              style={{ fontSize: fonts.xs, color: colors.accent }}
-              className="font-semibold uppercase tracking-wider mt-1"
-            >
-              Smart Factory Access Control
-            </p>
-          </div>
-        </div>
+        
 
         {/* Mode Tabs: Sign In / Create Account */}
         <div
