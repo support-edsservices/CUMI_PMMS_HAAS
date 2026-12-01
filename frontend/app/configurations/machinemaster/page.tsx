@@ -26,9 +26,7 @@ export interface MachineMasterRecord {
   PORT_NO: number;
 }
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
-  "http://localhost:8001";
+import { BASE_URL } from "@/ENUM";
 
 const EMPTY_FORM = {
   SL_NO: "",
@@ -76,7 +74,7 @@ export default function MachineMasterEntryPage() {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`${API_BASE}/api/configurations/machine-master`, {
+      const res = await fetch(`${BASE_URL}/api/configurations/machine-master`, {
         method: "GET",
         headers: authHeaders(),
         credentials: "include",
@@ -175,8 +173,8 @@ export default function MachineMasterEntryPage() {
     try {
       const url =
         editingSlNo !== null
-          ? `${API_BASE}/api/configurations/machine-master/${editingSlNo}`
-          : `${API_BASE}/api/configurations/machine-master`;
+          ? `${BASE_URL}/api/configurations/machine-master/${editingSlNo}`
+          : `${BASE_URL}/api/configurations/machine-master`;
 
       const res = await fetch(url, {
         method: editingSlNo !== null ? "PUT" : "POST",
@@ -221,7 +219,7 @@ export default function MachineMasterEntryPage() {
     setSuccessMsg(null);
     try {
       const res = await fetch(
-        `${API_BASE}/api/configurations/machine-master/${row.SL_NO}`,
+        `${BASE_URL}/api/configurations/machine-master/${row.SL_NO}`,
         {
           method: "DELETE",
           headers: authHeaders(),
