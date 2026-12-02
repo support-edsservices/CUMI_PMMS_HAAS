@@ -82,14 +82,9 @@ export default function Sidebar({
                   style={{ fontSize: fonts.base, color: colors.shellTextPrimary }}
                   className="font-bold tracking-tight leading-none"
                 >
-                  AXIUM OS
+                  PMMS
                 </p>
-                <p
-                  style={{ fontSize: fonts.xs, color: colors.shellAccent }}
-                  className="font-semibold tracking-wider uppercase mt-1"
-                >
-                  Smart Factory
-                </p>
+                
               </div>
             )}
           </Link>

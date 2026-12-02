@@ -78,15 +78,26 @@ export default function AlarmGraphicalAnalyticsPage() {
   const { fonts, colors, mode } = useTheme();
   const { accessToken } = useAuth();
 
-  const initialDate = getTodayIST();
-  const [initYear, initMonth] = initialDate.split("-").map(Number);
+  // Fixed reference date for Top KPI Stats (Today & Current Month)
+  const todayDate = useMemo(() => getTodayIST(), []);
+  const [todayYear, todayMonth] = useMemo(() => {
+    const [y, m] = todayDate.split("-").map(Number);
+    return [y || 2026, m || 12];
+  }, [todayDate]);
 
-  const [selectedYear, setSelectedYear] = useState<number>(initYear || 2026);
-  const [selectedMonth, setSelectedMonth] = useState<number>(initMonth || 12);
-  const [chosenDate, setChosenDate] = useState<string>(initialDate);
+  // Controls ONLY Row 1 (Day-Wise & Month-Wise charts)
+  const [selectedYear, setSelectedYear] = useState<number>(todayYear);
+  const [selectedMonth, setSelectedMonth] = useState<number>(todayMonth);
+
+  // Controls ONLY Row 2 (Alarm by Category)
+  const [chosenDate, setChosenDate] = useState<string>(todayDate);
+
+  // Global Machine Filter
   const [selectedMachine, setSelectedMachine] = useState<string>("ALL");
 
   const [machines, setMachines] = useState<MachineOption[]>([]);
+
+  // Section 1 State: Top KPI Stats
   const [todayTotal, setTodayTotal] = useState<number>(0);
   const [monthTotal, setMonthTotal] = useState<number>(0);
   const [topAlarm, setTopAlarm] = useState<{
@@ -94,13 +105,19 @@ export default function AlarmGraphicalAnalyticsPage() {
     title: string;
     count: number;
   }>({ num: "-", title: "None", count: 0 });
+  const [isLoadingKpis, setIsLoadingKpis] = useState<boolean>(true);
+
+  // Section 2 State: Day-Wise & Month-Wise Charts
   const [dayWiseItems, setDayWiseItems] = useState<DayPoint[]>([]);
   const [monthWiseItems, setMonthWiseItems] = useState<MonthPoint[]>([]);
+  const [isLoadingCharts, setIsLoadingCharts] = useState<boolean>(true);
+
+  // Section 3 State: Alarm by Category (Chosen Date)
   const [rawCategories, setRawCategories] = useState<
     { category: string; count: number; pct: number }[]
   >([]);
+  const [isLoadingCategory, setIsLoadingCategory] = useState<boolean>(true);
 
-  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [hoveredDay, setHoveredDay] = useState<{ day: number; count: number } | null>(null);
@@ -112,20 +129,112 @@ export default function AlarmGraphicalAnalyticsPage() {
   } | null>(null);
 
   const validYear =
-    selectedYear >= 1000 && selectedYear <= 9999 ? selectedYear : 2026;
+    selectedYear >= 1000 && selectedYear <= 9999 ? selectedYear : todayYear;
 
-  const fetchAnalytics = useCallback(async () => {
-    setIsLoading(true);
+  const getAuthToken = useCallback(() => {
+    return (
+      accessToken ||
+      (typeof window !== "undefined"
+        ? localStorage.getItem("access_token")
+        : null)
+    );
+  }, [accessToken]);
+
+  // 1. Fetch ONLY Top KPI Stats (tied strictly to todayDate & selectedMachine)
+  const fetchTopKpis = useCallback(async () => {
+    setIsLoadingKpis(true);
     try {
-      const token =
-        accessToken ||
-        (typeof window !== "undefined"
-          ? localStorage.getItem("access_token")
-          : null);
+      const token = getAuthToken();
+      const params = new URLSearchParams({
+        year: String(todayYear),
+        month: String(todayMonth),
+        chosen_date: todayDate,
+        tag_no: selectedMachine,
+      });
 
+      const res = await fetch(
+        `${BASE_URL}/api/history/alarms/analytics?${params.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          credentials: "include",
+        }
+      );
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "Failed to load KPI stats.");
+      }
+
+      setMachines(data.machines || []);
+      setTodayTotal(data.kpis?.todayTotal ?? 0);
+      setMonthTotal(data.kpis?.monthTotal ?? 0);
+      setTopAlarm(
+        data.kpis?.topAlarm || { num: "-", title: "None", count: 0 }
+      );
+      setErrorMsg(null);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Error loading KPI stats."
+      );
+    } finally {
+      setIsLoadingKpis(false);
+    }
+  }, [getAuthToken, todayYear, todayMonth, todayDate, selectedMachine]);
+
+  // 2. Fetch ONLY Day-Wise & Month-Wise Charts (tied strictly to validYear, selectedMonth, selectedMachine)
+  const fetchPeriodCharts = useCallback(async () => {
+    setIsLoadingCharts(true);
+    try {
+      const token = getAuthToken();
       const params = new URLSearchParams({
         year: String(validYear),
         month: String(selectedMonth),
+        chosen_date: todayDate,
+        tag_no: selectedMachine,
+      });
+
+      const res = await fetch(
+        `${BASE_URL}/api/history/alarms/analytics?${params.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          credentials: "include",
+        }
+      );
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "Failed to load chart analytics.");
+      }
+
+      setDayWiseItems(data.dayWise || []);
+      setMonthWiseItems(data.monthWise || []);
+      setErrorMsg(null);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Error loading chart analytics."
+      );
+    } finally {
+      setIsLoadingCharts(false);
+    }
+  }, [getAuthToken, validYear, selectedMonth, todayDate, selectedMachine]);
+
+  // 3. Fetch ONLY Bottom Category Breakdown (tied strictly to chosenDate & selectedMachine)
+  const fetchCategoryBreakdown = useCallback(async () => {
+    setIsLoadingCategory(true);
+    try {
+      const token = getAuthToken();
+      const [cYear, cMonth] = chosenDate.split("-").map(Number);
+      const params = new URLSearchParams({
+        year: String(cYear || todayYear),
+        month: String(cMonth || todayMonth),
         chosen_date: chosenDate,
         tag_no: selectedMachine,
       });
@@ -144,66 +253,45 @@ export default function AlarmGraphicalAnalyticsPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || "Failed to load alarm analytics.");
+        throw new Error(data.detail || "Failed to load category breakdown.");
       }
 
-      setMachines(data.machines || []);
-      setTodayTotal(data.kpis?.todayTotal ?? 0);
-      setMonthTotal(data.kpis?.monthTotal ?? 0);
-      setTopAlarm(
-        data.kpis?.topAlarm || { num: "-", title: "None", count: 0 }
-      );
-      setDayWiseItems(data.dayWise || []);
-      setMonthWiseItems(data.monthWise || []);
       setRawCategories(data.categoryBreakdown?.rows || []);
       setErrorMsg(null);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "Error loading alarm analytics."
+        err instanceof Error ? err.message : "Error loading category breakdown."
       );
     } finally {
-      setIsLoading(false);
+      setIsLoadingCategory(false);
     }
-  }, [accessToken, validYear, selectedMonth, chosenDate, selectedMachine]);
+  }, [getAuthToken, chosenDate, todayYear, todayMonth, selectedMachine]);
 
   useEffect(() => {
-    fetchAnalytics();
-  }, [fetchAnalytics]);
+    fetchTopKpis();
+  }, [fetchTopKpis]);
 
+  useEffect(() => {
+    fetchPeriodCharts();
+  }, [fetchPeriodCharts]);
+
+  useEffect(() => {
+    fetchCategoryBreakdown();
+  }, [fetchCategoryBreakdown]);
+
+  // Changing Year or Month ONLY affects Day-Wise & Month-Wise charts
   const handleYearChange = (newYear: number) => {
     setSelectedYear(newYear);
-    if (newYear >= 1000 && newYear <= 9999) {
-      const currentDay = chosenDate.split("-")[2] || "01";
-      const maxDay = new Date(newYear, selectedMonth, 0).getDate();
-      const clampedDay = String(Math.min(Number(currentDay), maxDay)).padStart(
-        2,
-        "0"
-      );
-      setChosenDate(
-        `${newYear}-${String(selectedMonth).padStart(2, "0")}-${clampedDay}`
-      );
-    }
   };
 
   const handleMonthChange = (newMonth: number) => {
     setSelectedMonth(newMonth);
-    const currentDay = chosenDate.split("-")[2] || "01";
-    const maxDay = new Date(validYear, newMonth, 0).getDate();
-    const clampedDay = String(Math.min(Number(currentDay), maxDay)).padStart(
-      2,
-      "0"
-    );
-    setChosenDate(
-      `${validYear}-${String(newMonth).padStart(2, "0")}-${clampedDay}`
-    );
   };
 
+  // Changing chosenDate ONLY affects Row 2 (Alarm by Category)
   const handleChosenDateChange = (newDate: string) => {
-    setChosenDate(newDate);
     if (newDate) {
-      const [y, m] = newDate.split("-").map(Number);
-      if (y) setSelectedYear(y);
-      if (m) setSelectedMonth(m);
+      setChosenDate(newDate);
     }
   };
 
@@ -283,7 +371,11 @@ export default function AlarmGraphicalAnalyticsPage() {
             </span>
           </div>
           <button
-            onClick={fetchAnalytics}
+            onClick={() => {
+              fetchTopKpis();
+              fetchPeriodCharts();
+              fetchCategoryBreakdown();
+            }}
             style={{ fontSize: fonts.xs }}
             className="px-3 py-1 rounded-lg bg-rose-500/20 font-bold hover:bg-rose-500/30 cursor-pointer"
           >
@@ -292,7 +384,7 @@ export default function AlarmGraphicalAnalyticsPage() {
         </div>
       )}
 
-      {/* TOP KPI STATS (3 CARDS) */}
+      {/* TOP KPI STATS (3 CARDS — Independent of Chart & Category Filters) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2 w-full">
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
@@ -303,13 +395,13 @@ export default function AlarmGraphicalAnalyticsPage() {
               style={{ fontSize: fonts.xs, color: colors.textMuted }}
               className="font-bold uppercase tracking-wider"
             >
-              Today Alarms Total ({chosenDate})
+              Today Alarms Total ({todayDate})
             </p>
             <p
               style={{ fontSize: fonts["3xl"], color: "#f43f5e" }}
               className="font-extrabold mt-1.5 font-mono"
             >
-              {isLoading ? "..." : todayTotal}
+              {isLoadingKpis ? "..." : todayTotal}
             </p>
           </div>
           <div className="h-12 w-12 rounded-2xl bg-rose-500/15 flex items-center justify-center shrink-0">
@@ -326,13 +418,13 @@ export default function AlarmGraphicalAnalyticsPage() {
               style={{ fontSize: fonts.xs, color: colors.textMuted }}
               className="font-bold uppercase tracking-wider"
             >
-              This Month Alarms ({MONTH_NAMES[selectedMonth - 1]} {validYear})
+              This Month Alarms ({MONTH_NAMES[todayMonth - 1]} {todayYear})
             </p>
             <p
               style={{ fontSize: fonts["3xl"], color: colors.accent }}
               className="font-extrabold mt-1.5 font-mono"
             >
-              {isLoading ? "..." : monthTotal}
+              {isLoadingKpis ? "..." : monthTotal}
             </p>
           </div>
           <div className="h-12 w-12 rounded-2xl bg-cyan-500/15 flex items-center justify-center shrink-0">
@@ -371,7 +463,7 @@ export default function AlarmGraphicalAnalyticsPage() {
               <span className="text-amber-500 font-extrabold">
                 {topAlarm.count} times
               </span>{" "}
-              in {MONTH_NAMES[selectedMonth - 1]} {validYear}
+              in {MONTH_NAMES[todayMonth - 1]} {todayYear}
             </p>
           </div>
           <div className="h-12 w-12 rounded-2xl bg-amber-500/15 flex items-center justify-center shrink-0">
@@ -398,7 +490,6 @@ export default function AlarmGraphicalAnalyticsPage() {
                   Day-Wise Total Alarms
                 </h2>
               </div>
-              
             </div>
 
             <div className="flex items-center gap-2">
@@ -419,7 +510,7 @@ export default function AlarmGraphicalAnalyticsPage() {
                     selectedYear < 1900 ||
                     selectedYear > 2200
                   ) {
-                    handleYearChange(initYear || 2026);
+                    handleYearChange(todayYear);
                   }
                 }}
                 placeholder="Year"
@@ -474,6 +565,8 @@ export default function AlarmGraphicalAnalyticsPage() {
                   "0"
                 )}-${String(item.day).padStart(2, "0")}`;
                 const isChosenDay = dateStr === chosenDate;
+                const showLabel =
+                  item.day % 2 === 1 || item.day === dayWiseItems.length;
 
                 return (
                   <div
@@ -489,9 +582,9 @@ export default function AlarmGraphicalAnalyticsPage() {
                         fontSize: "9px",
                         color: isChosenDay ? "#f43f5e" : colors.textMuted,
                       }}
-                      className="font-mono font-bold mb-1 opacity-80 group-hover:opacity-100"
+                      className="font-mono font-bold mb-1 h-3 leading-none opacity-80 group-hover:opacity-100"
                     >
-                      {item.count > 0 ? item.count : ""}
+                      {item.count > 0 ? item.count : "\u00A0"}
                     </span>
                     <div
                       style={{
@@ -512,11 +605,9 @@ export default function AlarmGraphicalAnalyticsPage() {
                         fontSize: "9px",
                         color: isChosenDay ? "#f43f5e" : colors.textMuted,
                       }}
-                      className="font-mono mt-1.5 font-semibold"
+                      className="font-mono mt-1.5 h-3.5 leading-none font-semibold"
                     >
-                      {item.day % 2 === 1 || item.day === dayWiseItems.length
-                        ? item.day
-                        : ""}
+                      {showLabel ? item.day : "\u00A0"}
                     </span>
                   </div>
                 );
@@ -541,7 +632,6 @@ export default function AlarmGraphicalAnalyticsPage() {
                   Year Month-Wise Alarms ({validYear})
                 </h2>
               </div>
-              
             </div>
 
             <span
@@ -553,7 +643,9 @@ export default function AlarmGraphicalAnalyticsPage() {
               }}
               className="px-3 py-1 rounded-xl border font-mono font-bold self-start sm:self-auto"
             >
-              FY {validYear} • Total: {yearTotal}
+              {isLoadingCharts
+                ? `FY ${validYear} • Loading...`
+                : `FY ${validYear} • Total: ${yearTotal}`}
             </span>
           </div>
 
@@ -620,7 +712,7 @@ export default function AlarmGraphicalAnalyticsPage() {
         </div>
       </div>
 
-      {/* ROW 2: ALARM BY CATEGORY ON CHOSEN DATE */}
+      {/* ROW 2: ALARM BY CATEGORY ON CHOSEN DATE (Controlled ONLY by chosenDate) */}
       <div
         style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
         className="border rounded-2xl p-3"
@@ -664,7 +756,15 @@ export default function AlarmGraphicalAnalyticsPage() {
           </div>
         </div>
 
-        {categoryBreakdown.total === 0 ? (
+        {isLoadingCategory ? (
+          <div
+            style={{ fontSize: fonts.base, color: colors.textMuted }}
+            className="py-12 text-center font-semibold"
+          >
+            Loading category breakdown for{" "}
+            <span className="font-mono">{chosenDate}</span>...
+          </div>
+        ) : categoryBreakdown.total === 0 ? (
           <div
             style={{ fontSize: fonts.base, color: colors.textMuted }}
             className="py-12 text-center font-semibold"
