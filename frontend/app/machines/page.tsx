@@ -38,8 +38,9 @@ export interface InspectorMachine {
   sl_no: number;
   id: string;
   order_no: number;
-  deviceName: string;
+  machineName: string;
   displayName: string;
+  deviceName: string;
   ip_address: string;
   port_no: number;
   jsonFound: boolean;
@@ -105,7 +106,7 @@ export default function MachineWiseInspectorPage() {
     };
   }, [accessToken]);
 
-  // 1. Load machine list for selector & shop-floor alarms
+  // 1. Load machine list configured in dbo.MachineMaster
   const fetchMachineList = useCallback(async () => {
     try {
       const res = await fetch(`${BASE_URL}/api/live/machine-inspector/machines`, {
@@ -145,7 +146,7 @@ export default function MachineWiseInspectorPage() {
     }
   }, [authHeaders]);
 
-  // 2. Load individual selected machine telemetry
+  // 2. Load individual selected machine telemetry by SL_NO
   const fetchSingleMachine = useCallback(
     async (slNo: number) => {
       setIsRefreshing(true);
@@ -200,18 +201,35 @@ export default function MachineWiseInspectorPage() {
     return () => clearInterval(timer);
   }, [selectedSlNo, fetchSingleMachine]);
 
-  // Filter dropdown options by search text
+  // Filter dropdown options strictly by Master Table columns (TAG_NO, DisplayName, MachineName, SL_NO)
   const filteredMachines = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return machines;
     return machines.filter(
       (m) =>
         m.id.toLowerCase().includes(q) ||
-        m.deviceName.toLowerCase().includes(q) ||
-        m.displayName.toLowerCase().includes(q) ||
+        (m.displayName || "").toLowerCase().includes(q) ||
+        (m.machineName || "").toLowerCase().includes(q) ||
         String(m.sl_no).includes(q)
     );
   }, [searchQuery, machines]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    const q = value.trim().toLowerCase();
+    if (!q) return;
+
+    const firstMatch = machines.find(
+      (m) =>
+        m.id.toLowerCase().includes(q) ||
+        (m.displayName || "").toLowerCase().includes(q) ||
+        (m.machineName || "").toLowerCase().includes(q) ||
+        String(m.sl_no).includes(q)
+    );
+    if (firstMatch && firstMatch.sl_no !== selectedSlNo) {
+      setSelectedSlNo(firstMatch.sl_no);
+    }
+  };
 
   const activeMachine: InspectorMachine | null = useMemo(() => {
     if (
@@ -235,7 +253,7 @@ export default function MachineWiseInspectorPage() {
           time: a.timeShort,
           machine: m.id,
           sl_no: m.sl_no,
-          deviceName: m.deviceName,
+          deviceName: m.displayName || m.machineName || m.id,
           alarm: a.title,
           status:
             a.severity === "INFO" ? ("Cleared" as const) : ("Active" as const),
@@ -283,6 +301,12 @@ export default function MachineWiseInspectorPage() {
       </div>
     );
   }
+
+  const masterDisplayLabel =
+    activeMachine.displayName ||
+    activeMachine.machineName ||
+    activeMachine.deviceName ||
+    activeMachine.id;
 
   const mtRunStatus = activeMachine.runStatus || "STOPPED";
 
@@ -396,9 +420,8 @@ export default function MachineWiseInspectorPage() {
           style={{ fontSize: fonts.xs }}
           className="px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 font-semibold"
         >
-          JSON file{" "}
-          <span className="font-mono">{activeMachine.sl_no}.json</span> not
-          found in OnlineJson folder. Showing offline defaults.
+          Live telemetry file not available for SL #{activeMachine.sl_no}.
+          Showing offline defaults.
         </div>
       )}
 
@@ -418,7 +441,7 @@ export default function MachineWiseInspectorPage() {
               style={{ fontSize: fonts.xl, color: colors.textPrimary }}
               className="font-extrabold tracking-tight"
             >
-              {activeMachine.id} – {activeMachine.deviceName}
+              {activeMachine.id} – {masterDisplayLabel}
             </h1>
             <span
               style={{
@@ -430,12 +453,19 @@ export default function MachineWiseInspectorPage() {
               {activeMachine.status}
             </span>
           </div>
-          
+          <span
+            style={{ fontSize: fonts.xs, color: colors.textMuted }}
+            className="hidden sm:inline font-mono"
+          >
+            • SL #{activeMachine.sl_no}
+            {activeMachine.machineName ? ` (${activeMachine.machineName})` : ""}
+            {lastSynced ? ` • Synced: ${lastSynced}` : ""}
+          </span>
         </div>
 
-        {/* Right Corner: Search Input + Select Machine Dropdown + Sync */}
+        {/* Right Corner: Master Table Search Input + Select Machine Dropdown + Sync */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="relative w-full sm:w-52">
+          <div className="relative w-full sm:w-56">
             <Search
               style={{ color: colors.textMuted }}
               className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2"
@@ -443,8 +473,8 @@ export default function MachineWiseInspectorPage() {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search machine..."
+              onChange={(e) => handleSearchChange(e.target.value)}
+              placeholder="Search Tag, Name, SL No..."
               style={{
                 backgroundColor: colors.bgPrimary,
                 borderColor: colors.border,
@@ -455,7 +485,7 @@ export default function MachineWiseInspectorPage() {
             />
           </div>
 
-          <div className="relative w-full sm:w-64">
+          <div className="relative w-full sm:w-72">
             <select
               value={activeMachine.sl_no}
               onChange={(e) => setSelectedSlNo(Number(e.target.value))}
@@ -469,15 +499,22 @@ export default function MachineWiseInspectorPage() {
             >
               {filteredMachines.length === 0 ? (
                 <option value={activeMachine.sl_no}>
-                  No matching machines
+                  No matching machine in Master Table
                 </option>
               ) : (
-                filteredMachines.map((m) => (
-                  <option key={m.sl_no} value={m.sl_no}>
-                    {m.deviceName}
-                    {/* {m.id} (#{m.sl_no}) – {m.deviceName} ({m.status}) */}
-                  </option>
-                ))
+                filteredMachines.map((m) => {
+                  const masterTitle =
+                    m.displayName &&
+                    m.machineName &&
+                    m.displayName !== m.machineName
+                      ? `${m.displayName} (${m.machineName})`
+                      : m.displayName || m.machineName || `SL #${m.sl_no}`;
+                  return (
+                    <option key={m.sl_no} value={m.sl_no}>
+                      {m.id} – {masterTitle} [{m.status}]
+                    </option>
+                  );
+                })
               )}
             </select>
             <ChevronDown
@@ -1007,7 +1044,7 @@ export default function MachineWiseInspectorPage() {
                   style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
                   className="font-extrabold tracking-tight"
                 >
-                  {activeMachine.id} – {activeMachine.deviceName}
+                  {activeMachine.id} – {masterDisplayLabel}
                 </h3>
                 <span
                   style={{

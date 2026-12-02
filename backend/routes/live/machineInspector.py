@@ -84,7 +84,7 @@ def _parse_alarms(raw_alarms: Any) -> list[dict[str, str]]:
 
 
 def _read_machine_json(sl_no: int) -> dict[str, Any] | None:
-    """Reads <ONLINE_JSON_PATH>/<sl_no>.json safely."""
+    """Reads <ONLINE_JSON_PATH>/<sl_no>.json strictly by Master Table SL_NO."""
     json_file: Path = Path(ONLINE_JSON_PATH) / f"{sl_no}.json"
     if not json_file.exists() or not json_file.is_file():
         return None
@@ -96,13 +96,17 @@ def _read_machine_json(sl_no: int) -> dict[str, Any] | None:
 
 
 def _build_inspector_payload(db_row: Any) -> dict[str, Any]:
+    # Strictly take machine identity from dbo.MachineMaster
     sl_no = int(db_row.SL_NO)
     tag_no = str(db_row.TAG_NO).strip() if db_row.TAG_NO else f"M-{sl_no}"
     order_no = int(db_row.order_no) if db_row.order_no is not None else 0
     machine_name = str(db_row.MachineName).strip() if db_row.MachineName else ""
-    display_name = str(db_row.DisplayName).strip() if db_row.DisplayName else tag_no
+    display_name = str(db_row.DisplayName).strip() if db_row.DisplayName else ""
     ip_address = str(db_row.ip_address).strip() if db_row.ip_address else ""
     port_no = int(db_row.PORT_NO) if db_row.PORT_NO is not None else 0
+
+    # Primary label strictly from Master Table columns
+    master_label = display_name or machine_name or tag_no
 
     raw_json = _read_machine_json(sl_no)
 
@@ -111,8 +115,9 @@ def _build_inspector_payload(db_row: Any) -> dict[str, Any]:
             "sl_no": sl_no,
             "id": tag_no,
             "order_no": order_no,
-            "deviceName": machine_name,
+            "machineName": machine_name,
             "displayName": display_name,
+            "deviceName": master_label,
             "ip_address": ip_address,
             "port_no": port_no,
             "jsonFound": False,
@@ -146,7 +151,6 @@ def _build_inspector_payload(db_row: Any) -> dict[str, Any]:
         }
 
     values: dict[str, Any] = raw_json.get("values") or {}
-    device_info: dict[str, Any] = raw_json.get("device") or {}
 
     run_status = str(values.get("RunStatus", "STOPPED"))
     status_label = _derive_status_from_runstatus(run_status)
@@ -163,8 +167,9 @@ def _build_inspector_payload(db_row: Any) -> dict[str, Any]:
         "sl_no": sl_no,
         "id": tag_no,
         "order_no": order_no,
-        "deviceName": str(device_info.get("name") or machine_name),
+        "machineName": machine_name,
         "displayName": display_name,
+        "deviceName": master_label,
         "ip_address": ip_address,
         "port_no": port_no,
         "jsonFound": True,
@@ -202,7 +207,7 @@ def _build_inspector_payload(db_row: Any) -> dict[str, Any]:
 def get_inspector_machine_list(
     _current_user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """Returns all machines and their active alarms for the selector & fleet alarm modal."""
+    """Returns all machines configured in dbo.MachineMaster."""
     with db_cursor(database=DB_MASTER) as cursor:
         cursor.execute(
             f"""
@@ -226,7 +231,7 @@ def get_inspector_machine_detail(
     sl_no: int,
     _current_user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """Returns full live telemetry for a single machine by SL_NO."""
+    """Returns live telemetry for a single machine configured in dbo.MachineMaster."""
     with db_cursor(database=DB_MASTER) as cursor:
         cursor.execute(
             f"""

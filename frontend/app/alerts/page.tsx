@@ -16,17 +16,40 @@ import { BASE_URL } from "@/ENUM";
 export interface LiveAlarmRow {
   sl_no: number;
   tagNo: string;
-  deviceName: string;
+  machineName: string;
   displayName: string;
+  deviceName: string;
   alarmNumber: string;
   message: string;
   runStatus: string;
   machineCondition: string;
   timestamp: string;
+  rawUtcTimestamp?: string;
   extractedAt: string | null;
 }
 
 const POLL_INTERVAL_MS = 15000;
+
+function formatToIST(ts: string): string {
+  if (!ts) return "-";
+  if (ts.includes("IST")) return ts;
+
+  const parsed = new Date(ts);
+  if (Number.isNaN(parsed.getTime())) return ts;
+
+  const formatted = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  }).format(parsed);
+
+  return `${formatted.replace(/\//g, "-")} IST`;
+}
 
 export default function ActiveAlarmsPage() {
   const { fonts, colors } = useTheme();
@@ -68,7 +91,9 @@ export default function ActiveAlarmsPage() {
 
       setAlarmRows(data.alarms || []);
       setTotalConfiguredMachines(data.totalConfiguredMachines ?? 0);
-      setLastSynced(new Date().toLocaleTimeString());
+      setLastSynced(
+        new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })
+      );
       setErrorMsg(null);
     } catch (err) {
       setErrorMsg(
@@ -101,11 +126,12 @@ export default function ActiveAlarmsPage() {
     return alarmRows.filter(
       (row) =>
         row.tagNo.toLowerCase().includes(q) ||
-        row.deviceName.toLowerCase().includes(q) ||
-        row.displayName.toLowerCase().includes(q) ||
+        (row.displayName || "").toLowerCase().includes(q) ||
+        (row.machineName || "").toLowerCase().includes(q) ||
         row.alarmNumber.toLowerCase().includes(q) ||
         row.message.toLowerCase().includes(q) ||
         row.runStatus.toLowerCase().includes(q) ||
+        formatToIST(row.timestamp).toLowerCase().includes(q) ||
         String(row.sl_no).includes(q)
     );
   }, [alarmRows, searchQuery]);
@@ -134,7 +160,7 @@ export default function ActiveAlarmsPage() {
           >
             Configured Machines: {totalConfiguredMachines} • Active Alarms:{" "}
             {alarmRows.length}
-            {lastSynced ? ` • Last Synced: ${lastSynced}` : ""}
+            {lastSynced ? ` • Last Synced: ${lastSynced} IST` : ""}
           </p>
         </div>
 
@@ -220,7 +246,7 @@ export default function ActiveAlarmsPage() {
                 "Alarm #",
                 "Alarm Message",
                 "RunStatus",
-                "Timestamp",
+                "Timestamp (IST)",
               ].map((h) => (
                 <th
                   key={h}
@@ -257,57 +283,67 @@ export default function ActiveAlarmsPage() {
                 </td>
               </tr>
             ) : (
-              filteredAlarmRows.map((row, index) => (
-                <tr
-                  key={`${row.sl_no}-${row.alarmNumber}-${index}`}
-                  style={{ borderColor: colors.border }}
-                  className="border-b last:border-none"
-                >
-                  <td
-                    style={{ fontSize: fonts.sm, color: colors.textPrimary }}
-                    className="p-4 font-extrabold whitespace-nowrap"
+              filteredAlarmRows.map((row, index) => {
+                const masterMachineName =
+                  row.displayName || row.machineName || row.deviceName || row.tagNo;
+
+                return (
+                  <tr
+                    key={`${row.sl_no}-${row.alarmNumber}-${index}`}
+                    style={{ borderColor: colors.border }}
+                    className="border-b last:border-none"
                   >
-                    <div>
-                      {row.tagNo} – {row.deviceName}
-                    </div>
-                    <div
-                      style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                      className="font-mono font-normal"
+                    <td
+                      style={{ fontSize: fonts.sm, color: colors.textPrimary }}
+                      className="p-4 font-extrabold whitespace-nowrap"
                     >
-                      SL #{row.sl_no} ({row.displayName})
-                    </div>
-                  </td>
-                  <td style={{ fontSize: fonts.xs }} className="p-4">
-                    <span className="px-2.5 py-1 rounded bg-rose-500/15 text-rose-500 font-mono font-bold">
-                      {row.alarmNumber}
-                    </span>
-                  </td>
-                  <td
-                    style={{ fontSize: fonts.sm }}
-                    className="p-4 text-rose-500 font-bold"
-                  >
-                    <div className="flex items-center gap-2">
-                      <AlertOctagon className="h-4 w-4 shrink-0" />
-                      <span>{row.message}</span>
-                    </div>
-                  </td>
-                  <td
-                    style={{
-                      fontSize: fonts.xs,
-                      color: colors.textSecondary,
-                    }}
-                    className="p-4 font-semibold"
-                  >
-                    {row.runStatus}
-                  </td>
-                  <td
-                    style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                    className="p-4 font-mono whitespace-nowrap"
-                  >
-                    {row.timestamp}
-                  </td>
-                </tr>
-              ))
+                      <div>
+                        {row.tagNo} – {masterMachineName}
+                      </div>
+                      <div
+                        style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                        className="font-mono font-normal"
+                      >
+                        SL #{row.sl_no}
+                        {row.machineName &&
+                        row.displayName &&
+                        row.machineName !== row.displayName
+                          ? ` (${row.machineName})`
+                          : ""}
+                      </div>
+                    </td>
+                    <td style={{ fontSize: fonts.xs }} className="p-4">
+                      <span className="px-2.5 py-1 rounded bg-rose-500/15 text-rose-500 font-mono font-bold">
+                        {row.alarmNumber}
+                      </span>
+                    </td>
+                    <td
+                      style={{ fontSize: fonts.sm }}
+                      className="p-4 text-rose-500 font-bold"
+                    >
+                      <div className="flex items-center gap-2">
+                        <AlertOctagon className="h-4 w-4 shrink-0" />
+                        <span>{row.message}</span>
+                      </div>
+                    </td>
+                    <td
+                      style={{
+                        fontSize: fonts.xs,
+                        color: colors.textSecondary,
+                      }}
+                      className="p-4 font-semibold"
+                    >
+                      {row.runStatus}
+                    </td>
+                    <td
+                      style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                      className="p-4 font-mono whitespace-nowrap"
+                    >
+                      {formatToIST(row.timestamp)}
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
