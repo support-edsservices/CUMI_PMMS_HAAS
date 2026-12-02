@@ -1,42 +1,208 @@
 "use client";
 
-import React from "react";
-import { ShieldAlert, AlertOctagon, CheckCircle2 } from "lucide-react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import {
+  ShieldAlert,
+  AlertOctagon,
+  CheckCircle2,
+  RefreshCw,
+  Search,
+  AlertTriangle,
+} from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
-import { FLEET_MTCONNECT_DATA } from "@/data/mockMachines";
+import { useAuth } from "@/context/AuthContext";
+import { BASE_URL } from "@/ENUM";
+
+export interface LiveAlarmRow {
+  sl_no: number;
+  tagNo: string;
+  deviceName: string;
+  displayName: string;
+  alarmNumber: string;
+  message: string;
+  emergencyStop: string;
+  runStatus: string;
+  program: string;
+  machineCondition: string;
+  timestamp: string;
+  extractedAt: string | null;
+}
+
+const POLL_INTERVAL_MS = 15000;
 
 export default function ActiveAlarmsPage() {
   const { fonts, colors } = useTheme();
+  const { accessToken } = useAuth();
 
-  const alarmRows = FLEET_MTCONNECT_DATA.flatMap((m) =>
-    m.ActiveAlarms.map((alarm) => ({
-      deviceName: m.deviceName,
-      bay: m.bay,
-      runStatus: m.RunStatus,
-      emergencyStop: m.EmergencyStop,
-      program: m.Program,
-      ...alarm,
-    }))
-  );
+  const [alarmRows, setAlarmRows] = useState<LiveAlarmRow[]>([]);
+  const [totalConfiguredMachines, setTotalConfiguredMachines] = useState(0);
+  const [estopTriggeredCount, setEstopTriggeredCount] = useState(0);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastSynced, setLastSynced] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const isFirstLoad = useRef(true);
+
+  const fetchLiveAlarms = useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      const token =
+        accessToken ||
+        (typeof window !== "undefined"
+          ? localStorage.getItem("access_token")
+          : null);
+
+      const res = await fetch(`${BASE_URL}/api/live/alarms`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: "include",
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "Failed to fetch live alarms.");
+      }
+
+      setAlarmRows(data.alarms || []);
+      setTotalConfiguredMachines(data.totalConfiguredMachines ?? 0);
+      setEstopTriggeredCount(data.estopTriggeredCount ?? 0);
+      setLastSynced(new Date().toLocaleTimeString());
+      setErrorMsg(null);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Error loading live alarms."
+      );
+    } finally {
+      setIsRefreshing(false);
+      if (isFirstLoad.current) {
+        setIsLoading(false);
+        isFirstLoad.current = false;
+      }
+    }
+  }, [accessToken]);
+
+  useEffect(() => {
+    fetchLiveAlarms();
+
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchLiveAlarms();
+      }
+    }, POLL_INTERVAL_MS);
+
+    return () => clearInterval(timer);
+  }, [fetchLiveAlarms]);
+
+  const filteredAlarmRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return alarmRows;
+    return alarmRows.filter(
+      (row) =>
+        row.tagNo.toLowerCase().includes(q) ||
+        row.deviceName.toLowerCase().includes(q) ||
+        row.displayName.toLowerCase().includes(q) ||
+        row.alarmNumber.toLowerCase().includes(q) ||
+        row.message.toLowerCase().includes(q) ||
+        row.program.toLowerCase().includes(q) ||
+        String(row.sl_no).includes(q)
+    );
+  }, [alarmRows, searchQuery]);
 
   return (
     <div className="w-full space-y-6">
-      <div>
-        <p
-          style={{ fontSize: fonts.xs }}
-          className="text-rose-500 font-bold uppercase tracking-wider"
-        >
-          MTConnect Fault & Condition Stream
-        </p>
-        <h1
-          style={{ fontSize: fonts["3xl"], color: colors.textPrimary }}
-          className="font-bold tracking-tight mt-1 flex items-center gap-2.5"
-        >
-          <ShieldAlert className="h-7 w-7 text-rose-500" />
-          ActiveAlarms & E-Stop Diagnostics
-        </h1>
+      {/* Header + Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <p
+            style={{ fontSize: fonts.xs }}
+            className="text-rose-500 font-bold uppercase tracking-wider"
+          >
+            MTConnect Fault & Condition Stream
+          </p>
+          <h1
+            style={{ fontSize: fonts["3xl"], color: colors.textPrimary }}
+            className="font-bold tracking-tight mt-1 flex items-center gap-2.5"
+          >
+            <ShieldAlert className="h-7 w-7 text-rose-500" />
+            ActiveAlarms & E-Stop Diagnostics
+          </h1>
+          <p
+            style={{ fontSize: fonts.xs, color: colors.textMuted }}
+            className="mt-1 font-mono"
+          >
+            Configured Machines: {totalConfiguredMachines} • Active Alarms:{" "}
+            {alarmRows.length} • E-Stop Triggered: {estopTriggeredCount}
+            {lastSynced ? ` • Last Synced: ${lastSynced}` : ""}
+          </p>
+        </div>
+
+        {/* Search & Refresh */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="relative w-full sm:w-64">
+            <Search
+              style={{ color: colors.textMuted }}
+              className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter machine, alarm #, message..."
+              style={{
+                backgroundColor: colors.bgCard,
+                borderColor: colors.border,
+                color: colors.textPrimary,
+                fontSize: fonts.xs,
+              }}
+              className="w-full pl-9 pr-3 py-2 rounded-xl border outline-none focus:ring-2 focus:ring-rose-500/40"
+            />
+          </div>
+
+          <button
+            onClick={fetchLiveAlarms}
+            disabled={isRefreshing}
+            style={{
+              backgroundColor: colors.bgCard,
+              borderColor: colors.border,
+              color: colors.textPrimary,
+              fontSize: fonts.xs,
+            }}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border font-bold hover:opacity-80 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+            />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
+      {/* Error Banner */}
+      {errorMsg && (
+        <div className="p-3.5 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-400 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span style={{ fontSize: fonts.xs }} className="font-semibold">
+              {errorMsg}
+            </span>
+          </div>
+          <button
+            onClick={fetchLiveAlarms}
+            style={{ fontSize: fonts.xs }}
+            className="px-3 py-1 rounded-lg bg-rose-500/20 font-bold hover:bg-rose-500/30 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Active Alarms Table */}
       <div
         style={{
           backgroundColor: colors.bgCard,
@@ -73,7 +239,17 @@ export default function ActiveAlarmsPage() {
             </tr>
           </thead>
           <tbody>
-            {alarmRows.length === 0 ? (
+            {isLoading ? (
+              <tr>
+                <td
+                  colSpan={7}
+                  style={{ fontSize: fonts.base, color: colors.textMuted }}
+                  className="p-8 text-center font-semibold"
+                >
+                  Loading active alarms from configured machines...
+                </td>
+              </tr>
+            ) : filteredAlarmRows.length === 0 ? (
               <tr>
                 <td
                   colSpan={7}
@@ -81,21 +257,31 @@ export default function ActiveAlarmsPage() {
                   className="p-8 text-center text-emerald-500 font-semibold"
                 >
                   <CheckCircle2 className="h-6 w-6 inline mr-2" />
-                  Zero Active Alarms Across Fleet
+                  {searchQuery.trim()
+                    ? "No matching alarms found"
+                    : "Zero Active Alarms Across Fleet"}
                 </td>
               </tr>
             ) : (
-              alarmRows.map((row, index) => (
+              filteredAlarmRows.map((row, index) => (
                 <tr
-                  key={`${row.deviceName}-${row.alarmNumber}-${index}`}
+                  key={`${row.sl_no}-${row.alarmNumber}-${index}`}
                   style={{ borderColor: colors.border }}
                   className="border-b last:border-none"
                 >
                   <td
                     style={{ fontSize: fonts.sm, color: colors.textPrimary }}
-                    className="p-4 font-extrabold"
+                    className="p-4 font-extrabold whitespace-nowrap"
                   >
-                    {row.deviceName}
+                    <div>
+                      {row.tagNo} – {row.deviceName}
+                    </div>
+                    <div
+                      style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                      className="font-mono font-normal"
+                    >
+                      SL #{row.sl_no} ({row.displayName})
+                    </div>
                   </td>
                   <td style={{ fontSize: fonts.xs }} className="p-4">
                     <span className="px-2.5 py-1 rounded bg-rose-500/15 text-rose-500 font-mono font-bold">
@@ -104,16 +290,18 @@ export default function ActiveAlarmsPage() {
                   </td>
                   <td
                     style={{ fontSize: fonts.sm }}
-                    className="p-4 text-rose-500 font-bold flex items-center gap-2"
+                    className="p-4 text-rose-500 font-bold"
                   >
-                    <AlertOctagon className="h-4 w-4 shrink-0" />
-                    {row.message}
+                    <div className="flex items-center gap-2">
+                      <AlertOctagon className="h-4 w-4 shrink-0" />
+                      <span>{row.message}</span>
+                    </div>
                   </td>
                   <td
                     style={{
                       fontSize: fonts.xs,
                       color:
-                        row.emergencyStop === "TRIGGERED"
+                        row.emergencyStop.toUpperCase() === "TRIGGERED"
                           ? "#f43f5e"
                           : "#10b981",
                     }}
@@ -138,7 +326,7 @@ export default function ActiveAlarmsPage() {
                   </td>
                   <td
                     style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                    className="p-4 font-mono"
+                    className="p-4 font-mono whitespace-nowrap"
                   >
                     {row.timestamp}
                   </td>
