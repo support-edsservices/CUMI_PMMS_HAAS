@@ -175,16 +175,11 @@ export default function AlarmHistoryPage() {
   };
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full space-y-3">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <p
-            style={{ fontSize: fonts.xs }}
-            className="text-amber-500 font-bold uppercase tracking-wider"
-          >
-            Historical Fault & Alarm Logs
-          </p>
+          
           <h1
             style={{ fontSize: fonts["3xl"], color: colors.textPrimary }}
             className="font-bold tracking-tight mt-1 flex items-center gap-2.5"
@@ -192,12 +187,7 @@ export default function AlarmHistoryPage() {
             <History className="h-7 w-7 text-amber-500" />
             Machine Alarm History
           </h1>
-          <p
-            style={{ fontSize: fonts.xs, color: colors.textMuted }}
-            className="mt-1 font-mono"
-          >
-            Showing {filteredRecords.length} of {records.length} logged alarms (IST)
-          </p>
+          
         </div>
 
         <div className="flex items-center gap-2.5 self-start lg:self-auto">
@@ -414,7 +404,7 @@ export default function AlarmHistoryPage() {
             >
               {[
                 "Machine",
-                "Alarm #",
+                "Alarm Number",
                 "Alarm Message",
                 "Severity",
                 "Status",
