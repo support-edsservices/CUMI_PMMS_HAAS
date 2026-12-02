@@ -44,33 +44,20 @@ def _safe_int(val: Any, default: int = 0) -> int:
         return default
 
 
-def _derive_dashboard_status(
-    availability: str, run_status: str, condition: str, estop: str
-) -> str:
-    """Maps raw MTConnect states into Running, Idle, Stopped, or Maintenance."""
-    avail_upper = availability.strip().upper()
+def _derive_dashboard_status(run_status: str) -> str:
+    """Maps raw MTConnect RunStatus directly into Running, Idle, or Stopped."""
     run_upper = run_status.strip().upper()
-    cond_upper = condition.strip().upper()
-    estop_upper = estop.strip().upper()
 
-    if avail_upper != "AVAILABLE":
-        dbg(f"  status rule hit: availability={avail_upper!r} != AVAILABLE -> Stopped")
-        return "Stopped"
-    if estop_upper == "TRIGGERED":
-        dbg("  status rule hit: EmergencyStop TRIGGERED -> Stopped")
-        return "Stopped"
-    if cond_upper == "FAULT":
-        dbg("  status rule hit: MachineCondition FAULT -> Stopped")
-        return "Stopped"
-    if run_upper in ("STOPPED", "INTERRUPTED", "PROGRAM_STOPPED"):
-        dbg(f"  status rule hit: RunStatus {run_upper!r} -> Stopped")
-        return "Stopped"
     if run_upper in ("ACTIVE", "EXECUTING", "RUNNING"):
         dbg(f"  status rule hit: RunStatus {run_upper!r} -> Running")
         return "Running"
+    if run_upper in ("STOPPED", "INTERRUPTED", "PROGRAM_STOPPED", "UNAVAILABLE", ""):
+        dbg(f"  status rule hit: RunStatus {run_upper!r} -> Stopped")
+        return "Stopped"
     if run_upper in ("READY", "IDLE", "FEED_HOLD", "OPTIONAL_STOP"):
         dbg(f"  status rule hit: RunStatus {run_upper!r} -> Idle")
         return "Idle"
+
     dbg(f"  status rule hit: no match for RunStatus {run_upper!r} -> Idle (default)")
     return "Idle"
 
@@ -127,7 +114,6 @@ def _read_machine_json(sl_no: int) -> dict[str, Any] | None:
         dbg(f"  -> read OK, top-level keys: {list(data.keys())}")
         return data
     except Exception as exc:
-        # print(f"[LIVE JSON READ ERROR] Failed reading {json_file}: {exc}")
         dbg(f"  -> READ/PARSE ERROR: {exc}")
         return None
 
@@ -163,6 +149,7 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
             "extractedAt": None,
             "status": "Stopped",
             "availability": "UNAVAILABLE",
+            "runStatus": "STOPPED",
             "controllerMode": "N/A",
             "program": "N/A",
             "spindleSpeed": 0.0,
@@ -184,7 +171,6 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
         }
 
     values: dict[str, Any] = raw_json.get("values") or {}
-    # print("-----------------------------------------",values)
     device_info: dict[str, Any] = raw_json.get("device") or {}
 
     availability = str(values.get("Availability", "UNAVAILABLE"))
@@ -193,12 +179,9 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
     estop = str(values.get("EmergencyStop", "ARMED"))
 
     dbg(f"extracted_at in file = {raw_json.get('extracted_at')!r}")
-    dbg(
-        f"Raw inputs: Availability={availability!r} RunStatus={run_status!r} "
-        f"MachineCondition={condition!r} EmergencyStop={estop!r}"
-    )
+    dbg(f"Raw RunStatus={run_status!r}")
 
-    status_label = _derive_dashboard_status(availability, run_status, condition, estop)
+    status_label = _derive_dashboard_status(run_status)
 
     run_time_sec = _safe_float(values.get("MachineRunTime"), 0.0)
     spindle_time_sec = _safe_float(values.get("SpindleTime"), 0.0)
