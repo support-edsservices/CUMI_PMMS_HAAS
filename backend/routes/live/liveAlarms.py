@@ -34,7 +34,7 @@ def get_all_live_alarms(
 ) -> dict[str, Any]:
     """
     Fetches all machines configured in dbo.MachineMaster, reads their live
-    MTConnect JSON files, and aggregates ActiveAlarms + E-Stop diagnostics.
+    MTConnect JSON files, and aggregates ActiveAlarms.
     """
     with db_cursor(database=DB_MASTER) as cursor:
         cursor.execute(
@@ -48,7 +48,6 @@ def get_all_live_alarms(
         rows = cursor.fetchall()
 
     alarm_rows: list[dict[str, Any]] = []
-    estop_triggered_count = 0
     offline_machines: list[dict[str, Any]] = []
 
     for row in rows:
@@ -73,14 +72,9 @@ def get_all_live_alarms(
         device_info: dict[str, Any] = raw_json.get("device") or {}
 
         resolved_device_name = str(device_info.get("name") or machine_name)
-        emergency_stop = str(values.get("EmergencyStop", "ARMED")).strip()
         run_status = str(values.get("RunStatus", "STOPPED")).strip()
-        program = str(values.get("Program", "N/A")).strip()
         machine_condition = str(values.get("MachineCondition", "Normal")).strip()
         extracted_at = raw_json.get("extracted_at")
-
-        if emergency_stop.upper() == "TRIGGERED":
-            estop_triggered_count += 1
 
         raw_alarms = values.get("ActiveAlarms")
         if not isinstance(raw_alarms, list):
@@ -102,9 +96,7 @@ def get_all_live_alarms(
                     "displayName": display_name,
                     "alarmNumber": alarm_number,
                     "message": message,
-                    "emergencyStop": emergency_stop,
                     "runStatus": run_status,
-                    "program": program,
                     "machineCondition": machine_condition,
                     "timestamp": timestamp,
                     "extractedAt": extracted_at,
@@ -115,6 +107,5 @@ def get_all_live_alarms(
         "alarms": alarm_rows,
         "totalAlarms": len(alarm_rows),
         "totalConfiguredMachines": len(rows),
-        "estopTriggeredCount": estop_triggered_count,
         "offlineMachines": offline_machines,
     }

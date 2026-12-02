@@ -20,9 +20,7 @@ export interface LiveAlarmRow {
   displayName: string;
   alarmNumber: string;
   message: string;
-  emergencyStop: string;
   runStatus: string;
-  program: string;
   machineCondition: string;
   timestamp: string;
   extractedAt: string | null;
@@ -36,7 +34,6 @@ export default function ActiveAlarmsPage() {
 
   const [alarmRows, setAlarmRows] = useState<LiveAlarmRow[]>([]);
   const [totalConfiguredMachines, setTotalConfiguredMachines] = useState(0);
-  const [estopTriggeredCount, setEstopTriggeredCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [isLoading, setIsLoading] = useState(true);
@@ -71,7 +68,6 @@ export default function ActiveAlarmsPage() {
 
       setAlarmRows(data.alarms || []);
       setTotalConfiguredMachines(data.totalConfiguredMachines ?? 0);
-      setEstopTriggeredCount(data.estopTriggeredCount ?? 0);
       setLastSynced(new Date().toLocaleTimeString());
       setErrorMsg(null);
     } catch (err) {
@@ -109,7 +105,7 @@ export default function ActiveAlarmsPage() {
         row.displayName.toLowerCase().includes(q) ||
         row.alarmNumber.toLowerCase().includes(q) ||
         row.message.toLowerCase().includes(q) ||
-        row.program.toLowerCase().includes(q) ||
+        row.runStatus.toLowerCase().includes(q) ||
         String(row.sl_no).includes(q)
     );
   }, [alarmRows, searchQuery]);
@@ -130,14 +126,14 @@ export default function ActiveAlarmsPage() {
             className="font-bold tracking-tight mt-1 flex items-center gap-2.5"
           >
             <ShieldAlert className="h-7 w-7 text-rose-500" />
-            ActiveAlarms & E-Stop Diagnostics
+            Active Alarms Diagnostics
           </h1>
           <p
             style={{ fontSize: fonts.xs, color: colors.textMuted }}
             className="mt-1 font-mono"
           >
             Configured Machines: {totalConfiguredMachines} • Active Alarms:{" "}
-            {alarmRows.length} • E-Stop Triggered: {estopTriggeredCount}
+            {alarmRows.length}
             {lastSynced ? ` • Last Synced: ${lastSynced}` : ""}
           </p>
         </div>
@@ -223,9 +219,7 @@ export default function ActiveAlarmsPage() {
                 "Machine",
                 "Alarm #",
                 "Alarm Message",
-                "EmergencyStop",
                 "RunStatus",
-                "Active Program",
                 "Timestamp",
               ].map((h) => (
                 <th
@@ -242,7 +236,7 @@ export default function ActiveAlarmsPage() {
             {isLoading ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={5}
                   style={{ fontSize: fonts.base, color: colors.textMuted }}
                   className="p-8 text-center font-semibold"
                 >
@@ -252,7 +246,7 @@ export default function ActiveAlarmsPage() {
             ) : filteredAlarmRows.length === 0 ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={5}
                   style={{ fontSize: fonts.base }}
                   className="p-8 text-center text-emerald-500 font-semibold"
                 >
@@ -300,29 +294,11 @@ export default function ActiveAlarmsPage() {
                   <td
                     style={{
                       fontSize: fonts.xs,
-                      color:
-                        row.emergencyStop.toUpperCase() === "TRIGGERED"
-                          ? "#f43f5e"
-                          : "#10b981",
-                    }}
-                    className="p-4 font-bold"
-                  >
-                    {row.emergencyStop}
-                  </td>
-                  <td
-                    style={{
-                      fontSize: fonts.xs,
                       color: colors.textSecondary,
                     }}
                     className="p-4 font-semibold"
                   >
                     {row.runStatus}
-                  </td>
-                  <td
-                    style={{ fontSize: fonts.xs, color: colors.accent }}
-                    className="p-4 font-mono"
-                  >
-                    {row.program}
                   </td>
                   <td
                     style={{ fontSize: fonts.xs, color: colors.textMuted }}

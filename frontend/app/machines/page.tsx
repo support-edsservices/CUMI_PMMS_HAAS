@@ -430,13 +430,7 @@ export default function MachineWiseInspectorPage() {
               {activeMachine.status}
             </span>
           </div>
-          <span
-            style={{ fontSize: fonts.xs, color: colors.textMuted }}
-            className="hidden sm:inline font-mono"
-          >
-            • SL #{activeMachine.sl_no} ({activeMachine.displayName})
-            {lastSynced ? ` • Synced: ${lastSynced}` : ""}
-          </span>
+          
         </div>
 
         {/* Right Corner: Search Input + Select Machine Dropdown + Sync */}
@@ -480,7 +474,8 @@ export default function MachineWiseInspectorPage() {
               ) : (
                 filteredMachines.map((m) => (
                   <option key={m.sl_no} value={m.sl_no}>
-                    {m.id} (#{m.sl_no}) – {m.deviceName} ({m.status})
+                    {m.deviceName}
+                    {/* {m.id} (#{m.sl_no}) – {m.deviceName} ({m.status}) */}
                   </option>
                 ))
               )}
