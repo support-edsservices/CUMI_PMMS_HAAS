@@ -21,6 +21,7 @@ from routes.configurations.masterEntry import (
 from routes.live.liveAlarms import router as live_alarms_router
 from routes.live.liveDashboard import router as live_dashboard_router
 from routes.live.machineInspector import router as machine_inspector_router
+from routes.history.alarmHistory import router as alarm_history_router
 
 
 
@@ -54,6 +55,7 @@ app.include_router(master_entry_router)
 app.include_router(live_dashboard_router)
 app.include_router(machine_inspector_router)
 app.include_router(live_alarms_router)
+app.include_router(alarm_history_router)
 
 
 @app.get("/health")

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
   History,
   Calendar,
@@ -10,14 +10,19 @@ import {
   CheckCircle2,
   Filter,
   Download,
+  RefreshCw,
+  AlertTriangle,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import { useAuth } from "@/context/AuthContext";
+import { BASE_URL } from "@/ENUM";
 
 interface AlarmHistoryRecord {
   id: string;
   sl_no: number;
   tagNo: string;
   machineName: string;
+  subMachineName?: string;
   alarmNumber: string;
   message: string;
   severity: "CRITICAL" | "WARNING" | "INFO";
@@ -25,155 +30,105 @@ interface AlarmHistoryRecord {
   triggeredAtIST: string;
   clearedAtIST: string;
   duration: string;
-  isoDate: string; // YYYY-MM-DD for date filtering
+  isoDate: string;
 }
 
-const DUMMY_ALARM_HISTORY: AlarmHistoryRecord[] = [
-  {
-    id: "ALM-1001",
-    sl_no: 1222358,
-    tagNo: "1",
-    machineName: "HAAS CNC01",
-    alarmNumber: "102",
-    message: "SERVOS OFF - EMERGENCY STOP TRIGGERED",
-    severity: "CRITICAL",
-    status: "Cleared",
-    triggeredAtIST: "02-12-2026 09:14:10 AM IST",
-    clearedAtIST: "02-12-2026 09:22:45 AM IST",
-    duration: "08m 35s",
-    isoDate: "2026-12-02",
-  },
-  {
-    id: "ALM-1002",
-    sl_no: 1222358,
-    tagNo: "1",
-    machineName: "HAAS CNC01",
-    alarmNumber: "161",
-    message: "X AXIS DRIVE FAULT / OVERLOAD",
-    severity: "CRITICAL",
-    status: "Active",
-    triggeredAtIST: "02-12-2026 11:05:32 AM IST",
-    clearedAtIST: "—",
-    duration: "Ongoing",
-    isoDate: "2026-12-02",
-  },
-  {
-    id: "ALM-1003",
-    sl_no: 1222360,
-    tagNo: "2",
-    machineName: "VMC-850 PRO",
-    alarmNumber: "214",
-    message: "COOLANT LEVEL LOW WARNING",
-    severity: "WARNING",
-    status: "Cleared",
-    triggeredAtIST: "01-12-2026 03:40:18 PM IST",
-    clearedAtIST: "01-12-2026 03:51:00 PM IST",
-    duration: "10m 42s",
-    isoDate: "2026-12-01",
-  },
-  {
-    id: "ALM-1004",
-    sl_no: 1222362,
-    tagNo: "3",
-    machineName: "MAZAK TURN-02",
-    alarmNumber: "308",
-    message: "SPINDLE OVERHEAT THRESHOLD EXCEEDED",
-    severity: "CRITICAL",
-    status: "Cleared",
-    triggeredAtIST: "30-11-2026 02:12:04 PM IST",
-    clearedAtIST: "30-11-2026 02:45:19 PM IST",
-    duration: "33m 15s",
-    isoDate: "2026-11-30",
-  },
-  {
-    id: "ALM-1005",
-    sl_no: 1222360,
-    tagNo: "2",
-    machineName: "VMC-850 PRO",
-    alarmNumber: "119",
-    message: "HYDRAULIC CHUCK PRESSURE DROP",
-    severity: "WARNING",
-    status: "Cleared",
-    triggeredAtIST: "29-11-2026 10:18:50 AM IST",
-    clearedAtIST: "29-11-2026 10:25:12 AM IST",
-    duration: "06m 22s",
-    isoDate: "2026-11-29",
-  },
-  {
-    id: "ALM-1006",
-    sl_no: 1222358,
-    tagNo: "1",
-    machineName: "HAAS CNC01",
-    alarmNumber: "405",
-    message: "TOOL MAGAZINE INDEX TIMEOUT",
-    severity: "INFO",
-    status: "Cleared",
-    triggeredAtIST: "28-11-2026 04:56:24 PM IST",
-    clearedAtIST: "28-11-2026 05:01:10 PM IST",
-    duration: "04m 46s",
-    isoDate: "2026-11-28",
-  },
-  {
-    id: "ALM-1007",
-    sl_no: 1222362,
-    tagNo: "3",
-    machineName: "MAZAK TURN-02",
-    alarmNumber: "512",
-    message: "AIR SUPPLY PRESSURE BELOW 5.5 BAR",
-    severity: "WARNING",
-    status: "Cleared",
-    triggeredAtIST: "27-11-2026 08:30:00 AM IST",
-    clearedAtIST: "27-11-2026 08:42:30 AM IST",
-    duration: "12m 30s",
-    isoDate: "2026-11-27",
-  },
-];
+interface MachineOption {
+  sl_no: number;
+  tagNo: string;
+  machineName: string;
+  tableName: string;
+}
+
+function getTodayIST(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+function getSevenDaysAgoIST(): string {
+  const d = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000);
+  return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
 
 export default function AlarmHistoryPage() {
   const { fonts, colors } = useTheme();
+  const { accessToken } = useAuth();
 
-  const [startDate, setStartDate] = useState("2026-11-27");
-  const [endDate, setEndDate] = useState("2026-12-02");
-  const [selectedMachine, setSelectedMachine] = useState("ALL");
-  const [selectedStatus, setSelectedStatus] = useState("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [startDate, setStartDate] = useState<string>(getSevenDaysAgoIST);
+  const [endDate, setEndDate] = useState<string>(getTodayIST);
+  const [selectedMachine, setSelectedMachine] = useState<string>("ALL");
+  const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
-  const machineOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    DUMMY_ALARM_HISTORY.forEach((item) => {
-      map.set(item.tagNo, `${item.tagNo} – ${item.machineName}`);
-    });
-    return Array.from(map.entries());
-  }, []);
+  const [records, setRecords] = useState<AlarmHistoryRecord[]>([]);
+  const [machines, setMachines] = useState<MachineOption[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const fetchHistory = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const token =
+        accessToken ||
+        (typeof window !== "undefined"
+          ? localStorage.getItem("access_token")
+          : null);
+
+      const params = new URLSearchParams();
+      if (startDate) params.set("start_date", startDate);
+      if (endDate) params.set("end_date", endDate);
+      params.set("tag_no", selectedMachine);
+      params.set("status", selectedStatus);
+
+      const res = await fetch(
+        `${BASE_URL}/api/history/alarms/records?${params.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          credentials: "include",
+        }
+      );
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "Failed to load alarm history.");
+      }
+
+      setRecords(data.records || []);
+      setMachines(data.machines || []);
+      setErrorMsg(null);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Error fetching alarm history."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [accessToken, startDate, endDate, selectedMachine, selectedStatus]);
+
+  useEffect(() => {
+    fetchHistory();
+  }, [fetchHistory]);
 
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    if (!q) return records;
 
-    return DUMMY_ALARM_HISTORY.filter((row) => {
-      if (startDate && row.isoDate < startDate) return false;
-      if (endDate && row.isoDate > endDate) return false;
-      if (selectedMachine !== "ALL" && row.tagNo !== selectedMachine) {
-        return false;
-      }
-      if (selectedStatus !== "ALL" && row.status !== selectedStatus) {
-        return false;
-      }
-      if (q) {
-        const matchesText =
-          row.machineName.toLowerCase().includes(q) ||
-          row.tagNo.toLowerCase().includes(q) ||
-          row.alarmNumber.toLowerCase().includes(q) ||
-          row.message.toLowerCase().includes(q) ||
-          String(row.sl_no).includes(q);
-        if (!matchesText) return false;
-      }
-      return true;
-    });
-  }, [startDate, endDate, selectedMachine, selectedStatus, searchQuery]);
+    return records.filter(
+      (row) =>
+        row.machineName.toLowerCase().includes(q) ||
+        row.tagNo.toLowerCase().includes(q) ||
+        row.alarmNumber.toLowerCase().includes(q) ||
+        row.message.toLowerCase().includes(q) ||
+        String(row.sl_no).includes(q)
+    );
+  }, [records, searchQuery]);
 
   const handleResetFilters = () => {
-    setStartDate("2026-11-27");
-    setEndDate("2026-12-02");
+    setStartDate(getSevenDaysAgoIST());
+    setEndDate(getTodayIST());
     setSelectedMachine("ALL");
     setSelectedStatus("ALL");
     setSearchQuery("");
@@ -241,27 +196,62 @@ export default function AlarmHistoryPage() {
             style={{ fontSize: fonts.xs, color: colors.textMuted }}
             className="mt-1 font-mono"
           >
-            Showing {filteredRecords.length} of {DUMMY_ALARM_HISTORY.length}{" "}
-            logged alarms (IST)
+            Showing {filteredRecords.length} of {records.length} logged alarms (IST)
           </p>
         </div>
 
-        <button
-          onClick={handleExportCSV}
-          style={{
-            backgroundColor: colors.bgCard,
-            borderColor: colors.border,
-            color: colors.textPrimary,
-            fontSize: fonts.xs,
-          }}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border font-bold hover:opacity-80 cursor-pointer self-start lg:self-auto"
-        >
-          <Download className="h-4 w-4 text-emerald-500" />
-          <span>Export CSV</span>
-        </button>
+        <div className="flex items-center gap-2.5 self-start lg:self-auto">
+          <button
+            onClick={fetchHistory}
+            disabled={isLoading}
+            style={{
+              backgroundColor: colors.bgCard,
+              borderColor: colors.border,
+              color: colors.textPrimary,
+              fontSize: fonts.xs,
+            }}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border font-bold hover:opacity-80 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
+            <span>Refresh</span>
+          </button>
+
+          <button
+            onClick={handleExportCSV}
+            style={{
+              backgroundColor: colors.bgCard,
+              borderColor: colors.border,
+              color: colors.textPrimary,
+              fontSize: fonts.xs,
+            }}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border font-bold hover:opacity-80 cursor-pointer"
+          >
+            <Download className="h-4 w-4 text-emerald-500" />
+            <span>Export CSV</span>
+          </button>
+        </div>
       </div>
 
-      {/* Filter Bar: Start Date, End Date, Machine, Status, Search */}
+      {/* Error Banner */}
+      {errorMsg && (
+        <div className="p-3.5 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-400 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span style={{ fontSize: fonts.xs }} className="font-semibold">
+              {errorMsg}
+            </span>
+          </div>
+          <button
+            onClick={fetchHistory}
+            style={{ fontSize: fonts.xs }}
+            className="px-3 py-1 rounded-lg bg-rose-500/20 font-bold hover:bg-rose-500/30 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Filter Bar */}
       <div
         style={{
           backgroundColor: colors.bgCard,
@@ -269,7 +259,6 @@ export default function AlarmHistoryPage() {
         }}
         className="border rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
       >
-        {/* Start Date */}
         <div className="lg:col-span-2 space-y-1">
           <label
             style={{ fontSize: fonts.xs, color: colors.textMuted }}
@@ -293,7 +282,6 @@ export default function AlarmHistoryPage() {
           />
         </div>
 
-        {/* End Date */}
         <div className="lg:col-span-2 space-y-1">
           <label
             style={{ fontSize: fonts.xs, color: colors.textMuted }}
@@ -317,7 +305,6 @@ export default function AlarmHistoryPage() {
           />
         </div>
 
-        {/* Machine Filter */}
         <div className="lg:col-span-3 space-y-1">
           <label
             style={{ fontSize: fonts.xs, color: colors.textMuted }}
@@ -338,15 +325,14 @@ export default function AlarmHistoryPage() {
             className="w-full px-3 py-2 rounded-xl border font-bold outline-none cursor-pointer focus:ring-2 focus:ring-cyan-500/40"
           >
             <option value="ALL">All Configured Machines</option>
-            {machineOptions.map(([tag, label]) => (
-              <option key={tag} value={tag}>
-                {label}
+            {machines.map((m) => (
+              <option key={m.sl_no} value={m.tagNo}>
+                {m.tagNo} – {m.machineName}
               </option>
             ))}
           </select>
         </div>
 
-        {/* Status Filter */}
         <div className="lg:col-span-2 space-y-1">
           <label
             style={{ fontSize: fonts.xs, color: colors.textMuted }}
@@ -371,7 +357,6 @@ export default function AlarmHistoryPage() {
           </select>
         </div>
 
-        {/* Search + Reset */}
         <div className="lg:col-span-3 flex items-center gap-2">
           <div className="relative flex-1">
             <Search
@@ -448,7 +433,17 @@ export default function AlarmHistoryPage() {
             </tr>
           </thead>
           <tbody>
-            {filteredRecords.length === 0 ? (
+            {isLoading ? (
+              <tr>
+                <td
+                  colSpan={8}
+                  style={{ fontSize: fonts.base, color: colors.textMuted }}
+                  className="p-10 text-center font-semibold"
+                >
+                  Loading alarm history from SQL Server...
+                </td>
+              </tr>
+            ) : filteredRecords.length === 0 ? (
               <tr>
                 <td
                   colSpan={8}
@@ -456,7 +451,7 @@ export default function AlarmHistoryPage() {
                   className="p-10 text-center font-semibold"
                 >
                   <CheckCircle2 className="h-6 w-6 inline mr-2 text-emerald-500" />
-                  No alarm history records found for the selected date range.
+                  No alarm history records found for the selected filters.
                 </td>
               </tr>
             ) : (
@@ -483,7 +478,7 @@ export default function AlarmHistoryPage() {
 
                   <td style={{ fontSize: fonts.xs }} className="p-4">
                     <span className="px-2.5 py-1 rounded bg-rose-500/15 text-rose-500 font-mono font-bold">
-                      {row.alarmNumber}
+                      {row.alarmNumber || "—"}
                     </span>
                   </td>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
   BarChart3,
   PieChart as PieChartIcon,
@@ -9,23 +9,12 @@ import {
   CalendarDays,
   Flame,
   TrendingUp,
+  Filter,
+  AlertTriangle,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
-
-export type AlarmCategory = string;
-
-interface AlarmEventRecord {
-  id: string;
-  date: string; // YYYY-MM-DD
-  year: number;
-  month: number; // 1 - 12
-  day: number; // 1 - 31
-  machineTag: string;
-  machineName: string;
-  alarmNumber: string;
-  alarmTitle: string;
-  category: AlarmCategory;
-}
+import { useAuth } from "@/context/AuthContext";
+import { BASE_URL } from "@/ENUM";
 
 const MONTH_NAMES = [
   "Jan",
@@ -42,7 +31,6 @@ const MONTH_NAMES = [
   "Dec",
 ];
 
-// Dynamic color palette so unlimited alarm categories get distinct colors
 const DYNAMIC_PALETTE = [
   "#f43f5e",
   "#06b6d4",
@@ -58,135 +46,63 @@ const DYNAMIC_PALETTE = [
   "#f97316",
 ];
 
-// Dummy dataset covering 2025 & 2026 across months, days, and categories
-const DUMMY_ALARM_EVENTS: AlarmEventRecord[] = [
-  // Dec 2, 2026 ("Today" default)
-  { id: "1", date: "2026-12-02", year: 2026, month: 12, day: 2, machineTag: "1", machineName: "HAAS CNC01", alarmNumber: "161", alarmTitle: "X AXIS DRIVE OVERLOAD", category: "Servo & Drive Faults" },
-  { id: "2", date: "2026-12-02", year: 2026, month: 12, day: 2, machineTag: "1", machineName: "HAAS CNC01", alarmNumber: "161", alarmTitle: "X AXIS DRIVE OVERLOAD", category: "Servo & Drive Faults" },
-  { id: "3", date: "2026-12-02", year: 2026, month: 12, day: 2, machineTag: "2", machineName: "VMC-850 PRO", alarmNumber: "102", alarmTitle: "SERVOS OFF - E-STOP", category: "Emergency Stop" },
-  { id: "4", date: "2026-12-02", year: 2026, month: 12, day: 2, machineTag: "2", machineName: "VMC-850 PRO", alarmNumber: "214", alarmTitle: "COOLANT LEVEL LOW", category: "Coolant & Lubrication" },
-  { id: "5", date: "2026-12-02", year: 2026, month: 12, day: 2, machineTag: "3", machineName: "MAZAK TURN-02", alarmNumber: "308", alarmTitle: "SPINDLE OVERHEAT", category: "Spindle & Thermal" },
-  { id: "6", date: "2026-12-02", year: 2026, month: 12, day: 2, machineTag: "1", machineName: "HAAS CNC01", alarmNumber: "161", alarmTitle: "X AXIS DRIVE OVERLOAD", category: "Servo & Drive Faults" },
-  { id: "7", date: "2026-12-02", year: 2026, month: 12, day: 2, machineTag: "3", machineName: "MAZAK TURN-02", alarmNumber: "512", alarmTitle: "AIR PRESSURE LOW", category: "Hydraulic & Air Pressure" },
-  { id: "8", date: "2026-12-02", year: 2026, month: 12, day: 2, machineTag: "2", machineName: "VMC-850 PRO", alarmNumber: "405", alarmTitle: "ATC INDEX TIMEOUT", category: "Tooling & ATC" },
-  { id: "9", date: "2026-12-02", year: 2026, month: 12, day: 2, machineTag: "1", machineName: "HAAS CNC01", alarmNumber: "214", alarmTitle: "COOLANT LEVEL LOW", category: "Coolant & Lubrication" },
+interface MachineOption {
+  sl_no: number;
+  tagNo: string;
+  machineName: string;
+}
 
-  // Dec 1, 2026
-  { id: "10", date: "2026-12-01", year: 2026, month: 12, day: 1, machineTag: "1", machineName: "HAAS CNC01", alarmNumber: "161", alarmTitle: "X AXIS DRIVE OVERLOAD", category: "Servo & Drive Faults" },
-  { id: "11", date: "2026-12-01", year: 2026, month: 12, day: 1, machineTag: "2", machineName: "VMC-850 PRO", alarmNumber: "161", alarmTitle: "X AXIS DRIVE OVERLOAD", category: "Servo & Drive Faults" },
-  { id: "12", date: "2026-12-01", year: 2026, month: 12, day: 1, machineTag: "3", machineName: "MAZAK TURN-02", alarmNumber: "214", alarmTitle: "COOLANT LEVEL LOW", category: "Coolant & Lubrication" },
-  { id: "13", date: "2026-12-01", year: 2026, month: 12, day: 1, machineTag: "1", machineName: "HAAS CNC01", alarmNumber: "102", alarmTitle: "SERVOS OFF - E-STOP", category: "Emergency Stop" },
-  { id: "14", date: "2026-12-01", year: 2026, month: 12, day: 1, machineTag: "2", machineName: "VMC-850 PRO", alarmNumber: "308", alarmTitle: "SPINDLE OVERHEAT", category: "Spindle & Thermal" },
-  { id: "15", date: "2026-12-01", year: 2026, month: 12, day: 1, machineTag: "3", machineName: "MAZAK TURN-02", alarmNumber: "512", alarmTitle: "AIR PRESSURE LOW", category: "Hydraulic & Air Pressure" },
+interface DayPoint {
+  day: number;
+  count: number;
+}
 
-  // Additional Dec 2026 days
-  { id: "16", date: "2026-12-05", year: 2026, month: 12, day: 5, machineTag: "1", machineName: "HAAS CNC01", alarmNumber: "161", alarmTitle: "X AXIS DRIVE OVERLOAD", category: "Servo & Drive Faults" },
-  { id: "17", date: "2026-12-05", year: 2026, month: 12, day: 5, machineTag: "2", machineName: "VMC-850 PRO", alarmNumber: "214", alarmTitle: "COOLANT LEVEL LOW", category: "Coolant & Lubrication" },
-  { id: "18", date: "2026-12-05", year: 2026, month: 12, day: 5, machineTag: "2", machineName: "VMC-850 PRO", alarmNumber: "214", alarmTitle: "COOLANT LEVEL LOW", category: "Coolant & Lubrication" },
-  { id: "19", date: "2026-12-08", year: 2026, month: 12, day: 8, machineTag: "3", machineName: "MAZAK TURN-02", alarmNumber: "308", alarmTitle: "SPINDLE OVERHEAT", category: "Spindle & Thermal" },
-  { id: "20", date: "2026-12-08", year: 2026, month: 12, day: 8, machineTag: "1", machineName: "HAAS CNC01", alarmNumber: "161", alarmTitle: "X AXIS DRIVE OVERLOAD", category: "Servo & Drive Faults" },
-  { id: "21", date: "2026-12-08", year: 2026, month: 12, day: 8, machineTag: "1", machineName: "HAAS CNC01", alarmNumber: "161", alarmTitle: "X AXIS DRIVE OVERLOAD", category: "Servo & Drive Faults" },
-  { id: "22", date: "2026-12-08", year: 2026, month: 12, day: 8, machineTag: "2", machineName: "VMC-850 PRO", alarmNumber: "102", alarmTitle: "SERVOS OFF - E-STOP", category: "Emergency Stop" },
-  { id: "23", date: "2026-12-12", year: 2026, month: 12, day: 12, machineTag: "3", machineName: "MAZAK TURN-02", alarmNumber: "405", alarmTitle: "ATC INDEX TIMEOUT", category: "Tooling & ATC" },
-  { id: "24", date: "2026-12-12", year: 2026, month: 12, day: 12, machineTag: "1", machineName: "HAAS CNC01", alarmNumber: "161", alarmTitle: "X AXIS DRIVE OVERLOAD", category: "Servo & Drive Faults" },
-  { id: "25", date: "2026-12-15", year: 2026, month: 12, day: 15, machineTag: "2", machineName: "VMC-850 PRO", alarmNumber: "512", alarmTitle: "AIR PRESSURE LOW", category: "Hydraulic & Air Pressure" },
-  { id: "26", date: "2026-12-15", year: 2026, month: 12, day: 15, machineTag: "2", machineName: "VMC-850 PRO", alarmNumber: "214", alarmTitle: "COOLANT LEVEL LOW", category: "Coolant & Lubrication" },
-  { id: "27", date: "2026-12-15", year: 2026, month: 12, day: 15, machineTag: "1", machineName: "HAAS CNC01", alarmNumber: "102", alarmTitle: "SERVOS OFF - E-STOP", category: "Emergency Stop" },
-  { id: "28", date: "2026-12-19", year: 2026, month: 12, day: 19, machineTag: "1", machineName: "HAAS CNC01", alarmNumber: "161", alarmTitle: "X AXIS DRIVE OVERLOAD", category: "Servo & Drive Faults" },
-  { id: "29", date: "2026-12-22", year: 2026, month: 12, day: 22, machineTag: "3", machineName: "MAZAK TURN-02", alarmNumber: "308", alarmTitle: "SPINDLE OVERHEAT", category: "Spindle & Thermal" },
-  { id: "30", date: "2026-12-22", year: 2026, month: 12, day: 22, machineTag: "3", machineName: "MAZAK TURN-02", alarmNumber: "308", alarmTitle: "SPINDLE OVERHEAT", category: "Spindle & Thermal" },
-  { id: "31", date: "2026-12-26", year: 2026, month: 12, day: 26, machineTag: "2", machineName: "VMC-850 PRO", alarmNumber: "214", alarmTitle: "COOLANT LEVEL LOW", category: "Coolant & Lubrication" },
+interface MonthPoint {
+  monthIndex: number;
+  label: string;
+  count: number;
+}
 
-  // Earlier months in 2026 (Jan - Nov)
-  ...[
-    { m: 1, count: 18 },
-    { m: 2, count: 14 },
-    { m: 3, count: 24 },
-    { m: 4, count: 19 },
-    { m: 5, count: 29 },
-    { m: 6, count: 22 },
-    { m: 7, count: 16 },
-    { m: 8, count: 31 },
-    { m: 9, count: 27 },
-    { m: 10, count: 21 },
-    { m: 11, count: 34 },
-  ].flatMap(({ m, count }) =>
-    Array.from({ length: count }, (_, idx) => {
-      const day = (idx % 28) + 1;
-      const categories = [
-        "Servo & Drive Faults",
-        "Coolant & Lubrication",
-        "Emergency Stop",
-        "Spindle & Thermal",
-        "Hydraulic & Air Pressure",
-        "Tooling & ATC",
-      ];
-      const cat = categories[idx % categories.length];
-      const alarmMap: Record<string, { num: string; title: string }> = {
-        "Servo & Drive Faults": { num: "161", title: "X AXIS DRIVE OVERLOAD" },
-        "Coolant & Lubrication": { num: "214", title: "COOLANT LEVEL LOW" },
-        "Emergency Stop": { num: "102", title: "SERVOS OFF - E-STOP" },
-        "Spindle & Thermal": { num: "308", title: "SPINDLE OVERHEAT" },
-        "Hydraulic & Air Pressure": { num: "512", title: "AIR PRESSURE LOW" },
-        "Tooling & ATC": { num: "405", title: "ATC INDEX TIMEOUT" },
-      };
-      return {
-        id: `2026-${m}-${idx}`,
-        date: `2026-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
-        year: 2026,
-        month: m,
-        day,
-        machineTag: String((idx % 3) + 1),
-        machineName: ["HAAS CNC01", "VMC-850 PRO", "MAZAK TURN-02"][idx % 3],
-        alarmNumber: alarmMap[cat].num,
-        alarmTitle: alarmMap[cat].title,
-        category: cat,
-      };
-    })
-  ),
+interface CategoryPoint {
+  category: string;
+  count: number;
+  pct: number;
+  color: string;
+}
 
-  // 2025 sample records
-  ...[
-    { m: 1, count: 12 },
-    { m: 2, count: 15 },
-    { m: 3, count: 19 },
-    { m: 4, count: 11 },
-    { m: 5, count: 20 },
-    { m: 6, count: 17 },
-    { m: 7, count: 23 },
-    { m: 8, count: 14 },
-    { m: 9, count: 18 },
-    { m: 10, count: 25 },
-    { m: 11, count: 21 },
-    { m: 12, count: 16 },
-  ].flatMap(({ m, count }) =>
-    Array.from({ length: count }, (_, idx) => {
-      const day = (idx % 28) + 1;
-      return {
-        id: `2025-${m}-${idx}`,
-        date: `2025-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
-        year: 2025,
-        month: m,
-        day,
-        machineTag: "1",
-        machineName: "HAAS CNC01",
-        alarmNumber: idx % 2 === 0 ? "161" : "214",
-        alarmTitle: idx % 2 === 0 ? "X AXIS DRIVE OVERLOAD" : "COOLANT LEVEL LOW",
-        category: idx % 2 === 0 ? "Servo & Drive Faults" : "Coolant & Lubrication",
-      };
-    })
-  ),
-];
+function getTodayIST(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
 
 export default function AlarmGraphicalAnalyticsPage() {
   const { fonts, colors, mode } = useTheme();
+  const { accessToken } = useAuth();
 
-  // Controls
-  const [selectedYear, setSelectedYear] = useState<number>(2026);
-  const [selectedMonth, setSelectedMonth] = useState<number>(12); // 1 - 12
-  const [chosenDate, setChosenDate] = useState<string>("2026-12-02");
+  const initialDate = getTodayIST();
+  const [initYear, initMonth] = initialDate.split("-").map(Number);
 
-  // Hover tooltips
+  const [selectedYear, setSelectedYear] = useState<number>(initYear || 2026);
+  const [selectedMonth, setSelectedMonth] = useState<number>(initMonth || 12);
+  const [chosenDate, setChosenDate] = useState<string>(initialDate);
+  const [selectedMachine, setSelectedMachine] = useState<string>("ALL");
+
+  const [machines, setMachines] = useState<MachineOption[]>([]);
+  const [todayTotal, setTodayTotal] = useState<number>(0);
+  const [monthTotal, setMonthTotal] = useState<number>(0);
+  const [topAlarm, setTopAlarm] = useState<{
+    num: string;
+    title: string;
+    count: number;
+  }>({ num: "-", title: "None", count: 0 });
+  const [dayWiseItems, setDayWiseItems] = useState<DayPoint[]>([]);
+  const [monthWiseItems, setMonthWiseItems] = useState<MonthPoint[]>([]);
+  const [rawCategories, setRawCategories] = useState<
+    { category: string; count: number; pct: number }[]
+  >([]);
+
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const [hoveredDay, setHoveredDay] = useState<{ day: number; count: number } | null>(null);
   const [hoveredMonth, setHoveredMonth] = useState<{ label: string; count: number } | null>(null);
   const [hoveredCategory, setHoveredCategory] = useState<{
@@ -198,13 +114,74 @@ export default function AlarmGraphicalAnalyticsPage() {
   const validYear =
     selectedYear >= 1000 && selectedYear <= 9999 ? selectedYear : 2026;
 
+  const fetchAnalytics = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const token =
+        accessToken ||
+        (typeof window !== "undefined"
+          ? localStorage.getItem("access_token")
+          : null);
+
+      const params = new URLSearchParams({
+        year: String(validYear),
+        month: String(selectedMonth),
+        chosen_date: chosenDate,
+        tag_no: selectedMachine,
+      });
+
+      const res = await fetch(
+        `${BASE_URL}/api/history/alarms/analytics?${params.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          credentials: "include",
+        }
+      );
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "Failed to load alarm analytics.");
+      }
+
+      setMachines(data.machines || []);
+      setTodayTotal(data.kpis?.todayTotal ?? 0);
+      setMonthTotal(data.kpis?.monthTotal ?? 0);
+      setTopAlarm(
+        data.kpis?.topAlarm || { num: "-", title: "None", count: 0 }
+      );
+      setDayWiseItems(data.dayWise || []);
+      setMonthWiseItems(data.monthWise || []);
+      setRawCategories(data.categoryBreakdown?.rows || []);
+      setErrorMsg(null);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Error loading alarm analytics."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [accessToken, validYear, selectedMonth, chosenDate, selectedMachine]);
+
+  useEffect(() => {
+    fetchAnalytics();
+  }, [fetchAnalytics]);
+
   const handleYearChange = (newYear: number) => {
     setSelectedYear(newYear);
     if (newYear >= 1000 && newYear <= 9999) {
       const currentDay = chosenDate.split("-")[2] || "01";
       const maxDay = new Date(newYear, selectedMonth, 0).getDate();
-      const clampedDay = String(Math.min(Number(currentDay), maxDay)).padStart(2, "0");
-      setChosenDate(`${newYear}-${String(selectedMonth).padStart(2, "0")}-${clampedDay}`);
+      const clampedDay = String(Math.min(Number(currentDay), maxDay)).padStart(
+        2,
+        "0"
+      );
+      setChosenDate(
+        `${newYear}-${String(selectedMonth).padStart(2, "0")}-${clampedDay}`
+      );
     }
   };
 
@@ -212,8 +189,13 @@ export default function AlarmGraphicalAnalyticsPage() {
     setSelectedMonth(newMonth);
     const currentDay = chosenDate.split("-")[2] || "01";
     const maxDay = new Date(validYear, newMonth, 0).getDate();
-    const clampedDay = String(Math.min(Number(currentDay), maxDay)).padStart(2, "0");
-    setChosenDate(`${validYear}-${String(newMonth).padStart(2, "0")}-${clampedDay}`);
+    const clampedDay = String(Math.min(Number(currentDay), maxDay)).padStart(
+      2,
+      "0"
+    );
+    setChosenDate(
+      `${validYear}-${String(newMonth).padStart(2, "0")}-${clampedDay}`
+    );
   };
 
   const handleChosenDateChange = (newDate: string) => {
@@ -225,123 +207,40 @@ export default function AlarmGraphicalAnalyticsPage() {
     }
   };
 
-  // =========================================================================
-  // 1. TOP KPI STATS
-  // =========================================================================
-  const kpiStats = useMemo(() => {
-    const todayEvents = DUMMY_ALARM_EVENTS.filter((e) => e.date === chosenDate);
-    const monthEvents = DUMMY_ALARM_EVENTS.filter(
-      (e) => e.year === validYear && e.month === selectedMonth
-    );
+  const dayMaxCount = useMemo(
+    () => Math.max(1, ...dayWiseItems.map((c) => c.count)),
+    [dayWiseItems]
+  );
 
-    const sourceForTop = monthEvents.length > 0 ? monthEvents : DUMMY_ALARM_EVENTS;
-    const freqMap = new Map<string, { title: string; num: string; count: number }>();
+  const monthMaxCount = useMemo(
+    () => Math.max(1, ...monthWiseItems.map((c) => c.count)),
+    [monthWiseItems]
+  );
 
-    sourceForTop.forEach((ev) => {
-      const key = `${ev.alarmNumber}__${ev.alarmTitle}`;
-      const existing = freqMap.get(key);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        freqMap.set(key, { title: ev.alarmTitle, num: ev.alarmNumber, count: 1 });
-      }
-    });
+  const yearTotal = useMemo(
+    () => monthWiseItems.reduce((acc, c) => acc + c.count, 0),
+    [monthWiseItems]
+  );
 
-    let topAlarm = { title: "None", num: "-", count: 0 };
-    freqMap.forEach((val) => {
-      if (val.count > topAlarm.count) {
-        topAlarm = val;
-      }
-    });
-
-    return {
-      todayTotal: todayEvents.length,
-      monthTotal: monthEvents.length,
-      topAlarm,
-    };
-  }, [chosenDate, validYear, selectedMonth]);
-
-  // =========================================================================
-  // 2. ROW 1 - COL 1: DAY-WISE TOTAL ALARMS FOR SELECTED YEAR & MONTH
-  // =========================================================================
-  const dayWiseSeries = useMemo(() => {
-    const daysInMonth = new Date(validYear, selectedMonth, 0).getDate();
-    const counts = Array.from({ length: daysInMonth }, (_, i) => ({
-      day: i + 1,
-      count: 0,
-    }));
-
-    DUMMY_ALARM_EVENTS.forEach((ev) => {
-      if (ev.year === validYear && ev.month === selectedMonth) {
-        if (ev.day >= 1 && ev.day <= daysInMonth) {
-          counts[ev.day - 1].count += 1;
-        }
-      }
-    });
-
-    const maxCount = Math.max(1, ...counts.map((c) => c.count));
-    return { items: counts, maxCount };
-  }, [validYear, selectedMonth]);
-
-  // =========================================================================
-  // 3. ROW 1 - COL 2: YEAR MONTH-WISE TOTAL ALARMS (JAN - DEC)
-  // =========================================================================
-  const monthWiseSeries = useMemo(() => {
-    const counts = MONTH_NAMES.map((label, idx) => ({
-      monthIndex: idx + 1,
-      label,
-      count: 0,
-    }));
-
-    DUMMY_ALARM_EVENTS.forEach((ev) => {
-      if (ev.year === validYear && ev.month >= 1 && ev.month <= 12) {
-        counts[ev.month - 1].count += 1;
-      }
-    });
-
-    const maxCount = Math.max(1, ...counts.map((c) => c.count));
-    const yearTotal = counts.reduce((acc, c) => acc + c.count, 0);
-    return { items: counts, maxCount, yearTotal };
-  }, [validYear]);
-
-  // =========================================================================
-  // 4. ROW 2: ALARM BY CATEGORY ON CHOSEN DATE
-  // =========================================================================
   const categoryBreakdown = useMemo(() => {
-    const dateEvents = DUMMY_ALARM_EVENTS.filter((e) => e.date === chosenDate);
-    const total = dateEvents.length;
-
-    const countMap = new Map<string, number>();
-    dateEvents.forEach((ev) => {
-      countMap.set(ev.category, (countMap.get(ev.category) || 0) + 1);
-    });
-
-    const rows = Array.from(countMap.entries())
-      .map(([category, count], idx) => ({
-        category,
-        count,
-        pct: total > 0 ? Math.round((count / total) * 100) : 0,
-        color: DYNAMIC_PALETTE[idx % DYNAMIC_PALETTE.length],
-      }))
-      .sort((a, b) => b.count - a.count);
-
+    const rows: CategoryPoint[] = rawCategories.map((item, idx) => ({
+      ...item,
+      color: DYNAMIC_PALETTE[idx % DYNAMIC_PALETTE.length],
+    }));
+    const total = rows.reduce((acc, r) => acc + r.count, 0);
     const maxCount = Math.max(1, ...rows.map((r) => r.count));
     return { rows, total, maxCount };
-  }, [chosenDate]);
+  }, [rawCategories]);
 
-  // Donut SVG geometry
   const donutRadius = 64;
   const donutCircumference = 2 * Math.PI * donutRadius;
   let cumulativeFraction = 0;
 
   return (
     <div className="w-full space-y-2">
-      {/* =====================================================================
-          HEADER
-      ===================================================================== */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+      {/* HEADER + MACHINE FILTER */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          
           <h1
             style={{ fontSize: fonts["3xl"], color: colors.textPrimary }}
             className="font-bold tracking-tight mt-1 flex items-center gap-2.5"
@@ -350,11 +249,50 @@ export default function AlarmGraphicalAnalyticsPage() {
             Alarm Dashboard & Analytics
           </h1>
         </div>
+
+        <div className="flex items-center gap-2">
+          <Filter className="h-4 w-4 text-amber-500" />
+          <select
+            value={selectedMachine}
+            onChange={(e) => setSelectedMachine(e.target.value)}
+            style={{
+              backgroundColor: colors.bgCard,
+              borderColor: colors.border,
+              color: colors.textPrimary,
+              fontSize: fonts.xs,
+            }}
+            className="px-3.5 py-2 rounded-xl border font-bold outline-none cursor-pointer"
+          >
+            <option value="ALL">All Configured Machines</option>
+            {machines.map((m) => (
+              <option key={m.sl_no} value={m.tagNo}>
+                {m.tagNo} – {m.machineName}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      {/* =====================================================================
-          TOP KPI STATS (3 CARDS)
-      ===================================================================== */}
+      {/* ERROR BANNER */}
+      {errorMsg && (
+        <div className="p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-400 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span style={{ fontSize: fonts.xs }} className="font-semibold">
+              {errorMsg}
+            </span>
+          </div>
+          <button
+            onClick={fetchAnalytics}
+            style={{ fontSize: fonts.xs }}
+            className="px-3 py-1 rounded-lg bg-rose-500/20 font-bold hover:bg-rose-500/30 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* TOP KPI STATS (3 CARDS) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2 w-full">
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
@@ -371,7 +309,7 @@ export default function AlarmGraphicalAnalyticsPage() {
               style={{ fontSize: fonts["3xl"], color: "#f43f5e" }}
               className="font-extrabold mt-1.5 font-mono"
             >
-              {kpiStats.todayTotal}
+              {isLoading ? "..." : todayTotal}
             </p>
           </div>
           <div className="h-12 w-12 rounded-2xl bg-rose-500/15 flex items-center justify-center shrink-0">
@@ -394,9 +332,8 @@ export default function AlarmGraphicalAnalyticsPage() {
               style={{ fontSize: fonts["3xl"], color: colors.accent }}
               className="font-extrabold mt-1.5 font-mono"
             >
-              {kpiStats.monthTotal}
+              {isLoading ? "..." : monthTotal}
             </p>
-            
           </div>
           <div className="h-12 w-12 rounded-2xl bg-cyan-500/15 flex items-center justify-center shrink-0">
             <CalendarDays className="h-6 w-6 text-cyan-500" />
@@ -416,14 +353,14 @@ export default function AlarmGraphicalAnalyticsPage() {
             </p>
             <div className="flex items-center gap-2 mt-1.5">
               <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 font-mono font-extrabold text-xs shrink-0">
-                #{kpiStats.topAlarm.num}
+                #{topAlarm.num}
               </span>
               <p
                 style={{ fontSize: fonts.lg, color: colors.textPrimary }}
                 className="font-extrabold truncate"
-                title={kpiStats.topAlarm.title}
+                title={topAlarm.title}
               >
-                {kpiStats.topAlarm.title}
+                {topAlarm.title}
               </p>
             </div>
             <p
@@ -432,7 +369,7 @@ export default function AlarmGraphicalAnalyticsPage() {
             >
               Occurred{" "}
               <span className="text-amber-500 font-extrabold">
-                {kpiStats.topAlarm.count} times
+                {topAlarm.count} times
               </span>{" "}
               in {MONTH_NAMES[selectedMonth - 1]} {validYear}
             </p>
@@ -443,11 +380,9 @@ export default function AlarmGraphicalAnalyticsPage() {
         </div>
       </div>
 
-      {/* =====================================================================
-          ROW 1 (TWO COLUMNS): DAY-WISE ALARMS & YEAR MONTH-WISE ALARMS
-      ===================================================================== */}
+      {/* ROW 1 (TWO COLUMNS): DAY-WISE ALARMS & YEAR MONTH-WISE ALARMS */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-2 w-full">
-        {/* COLUMN 1 (6 Cols): Day-Wise Total Alarms for Selected Month */}
+        {/* COLUMN 1 (6 Cols): Day-Wise Total Alarms */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
           className="xl:col-span-6 border rounded-2xl p-3 flex flex-col justify-between"
@@ -466,7 +401,6 @@ export default function AlarmGraphicalAnalyticsPage() {
               
             </div>
 
-            {/* Year Numeric Input & Month Select */}
             <div className="flex items-center gap-2">
               <input
                 type="number"
@@ -480,8 +414,12 @@ export default function AlarmGraphicalAnalyticsPage() {
                   }
                 }}
                 onBlur={() => {
-                  if (!selectedYear || selectedYear < 1900 || selectedYear > 2200) {
-                    handleYearChange(2026);
+                  if (
+                    !selectedYear ||
+                    selectedYear < 1900 ||
+                    selectedYear > 2200
+                  ) {
+                    handleYearChange(initYear || 2026);
                   }
                 }}
                 placeholder="Year"
@@ -516,17 +454,20 @@ export default function AlarmGraphicalAnalyticsPage() {
           </div>
 
           <div
-            style={{ backgroundColor: colors.bgPrimary, borderColor: colors.border }}
+            style={{
+              backgroundColor: colors.bgPrimary,
+              borderColor: colors.border,
+            }}
             className="border rounded-xl p-4 pt-6"
           >
             <div className="h-52 flex items-end gap-1">
-              {dayWiseSeries.items.map((item) => {
+              {dayWiseItems.map((item) => {
                 const heightPct =
                   item.count === 0
                     ? 4
                     : Math.max(
                         12,
-                        Math.round((item.count / dayWiseSeries.maxCount) * 100)
+                        Math.round((item.count / dayMaxCount) * 100)
                       );
                 const dateStr = `${validYear}-${String(selectedMonth).padStart(
                   2,
@@ -573,7 +514,7 @@ export default function AlarmGraphicalAnalyticsPage() {
                       }}
                       className="font-mono mt-1.5 font-semibold"
                     >
-                      {item.day % 2 === 1 || item.day === dayWiseSeries.items.length
+                      {item.day % 2 === 1 || item.day === dayWiseItems.length
                         ? item.day
                         : ""}
                     </span>
@@ -581,7 +522,6 @@ export default function AlarmGraphicalAnalyticsPage() {
                 );
               })}
             </div>
-            
           </div>
         </div>
 
@@ -613,22 +553,25 @@ export default function AlarmGraphicalAnalyticsPage() {
               }}
               className="px-3 py-1 rounded-xl border font-mono font-bold self-start sm:self-auto"
             >
-              FY {validYear}
+              FY {validYear} • Total: {yearTotal}
             </span>
           </div>
 
           <div
-            style={{ backgroundColor: colors.bgPrimary, borderColor: colors.border }}
+            style={{
+              backgroundColor: colors.bgPrimary,
+              borderColor: colors.border,
+            }}
             className="border rounded-xl p-4 pt-6"
           >
             <div className="h-52 flex items-end gap-2.5">
-              {monthWiseSeries.items.map((mItem) => {
+              {monthWiseItems.map((mItem) => {
                 const heightPct =
                   mItem.count === 0
                     ? 4
                     : Math.max(
                         12,
-                        Math.round((mItem.count / monthWiseSeries.maxCount) * 100)
+                        Math.round((mItem.count / monthMaxCount) * 100)
                       );
                 const isSelectedMonth = mItem.monthIndex === selectedMonth;
 
@@ -673,14 +616,11 @@ export default function AlarmGraphicalAnalyticsPage() {
                 );
               })}
             </div>
-            
           </div>
         </div>
       </div>
 
-      {/* =====================================================================
-          ROW 2: ALARM BY CATEGORY ON CHOSEN DATE (LEFT: PIE/DONUT | RIGHT: BAR CHART)
-      ===================================================================== */}
+      {/* ROW 2: ALARM BY CATEGORY ON CHOSEN DATE */}
       <div
         style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
         className="border rounded-2xl p-3"
@@ -699,7 +639,6 @@ export default function AlarmGraphicalAnalyticsPage() {
                 Alarm by Category (Chosen Date)
               </h2>
             </div>
-            
           </div>
 
           <div className="flex items-center gap-2">
@@ -730,7 +669,8 @@ export default function AlarmGraphicalAnalyticsPage() {
             style={{ fontSize: fonts.base, color: colors.textMuted }}
             className="py-12 text-center font-semibold"
           >
-            Zero alarms recorded on <span className="font-mono">{chosenDate}</span>.
+            Zero alarms recorded on{" "}
+            <span className="font-mono">{chosenDate}</span>.
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center pt-5">
@@ -781,7 +721,10 @@ export default function AlarmGraphicalAnalyticsPage() {
 
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                   <span
-                    style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+                    style={{
+                      fontSize: fonts["2xl"],
+                      color: colors.textPrimary,
+                    }}
                     className="font-extrabold font-mono leading-none"
                   >
                     {hoveredCategory
@@ -800,7 +743,7 @@ export default function AlarmGraphicalAnalyticsPage() {
               </div>
             </div>
 
-            {/* Right (8 Cols): Vertical Bar Chart (Supports Unlimited Categories) */}
+            {/* Right (8 Cols): Vertical Bar Chart */}
             <div
               style={{
                 backgroundColor: colors.bgPrimary,
@@ -810,14 +753,19 @@ export default function AlarmGraphicalAnalyticsPage() {
             >
               <div
                 style={{
-                  minWidth: `${Math.max(480, categoryBreakdown.rows.length * 95)}px`,
+                  minWidth: `${Math.max(
+                    480,
+                    categoryBreakdown.rows.length * 95
+                  )}px`,
                 }}
                 className="h-60 flex items-end gap-4 px-2"
               >
                 {categoryBreakdown.rows.map((item) => {
                   const heightPct = Math.max(
                     12,
-                    Math.round((item.count / categoryBreakdown.maxCount) * 100)
+                    Math.round(
+                      (item.count / categoryBreakdown.maxCount) * 100
+                    )
                   );
                   const isHovered =
                     hoveredCategory?.category === item.category;

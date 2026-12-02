@@ -171,3 +171,5 @@ def get_cookie_security_params(
 # JSON Path And Other Details
 
 ONLINE_JSON_PATH = r"D:\CUMI_PMMS\dataCollection\OnlineJson"
+
+ALARM_HISTORY = 'CUMI_ALARM_HISTORY'
