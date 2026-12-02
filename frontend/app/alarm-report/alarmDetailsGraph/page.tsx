@@ -12,13 +12,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 
-export type AlarmCategory =
-  | "Servo & Drive Faults"
-  | "Emergency Stop"
-  | "Coolant & Lubrication"
-  | "Spindle & Thermal"
-  | "Hydraulic & Air Pressure"
-  | "Tooling & ATC";
+export type AlarmCategory = string;
 
 interface AlarmEventRecord {
   id: string;
@@ -48,14 +42,21 @@ const MONTH_NAMES = [
   "Dec",
 ];
 
-const CATEGORY_COLORS: Record<AlarmCategory, string> = {
-  "Servo & Drive Faults": "#f43f5e",
-  "Emergency Stop": "#ef4444",
-  "Coolant & Lubrication": "#06b6d4",
-  "Spindle & Thermal": "#f59e0b",
-  "Hydraulic & Air Pressure": "#8b5cf6",
-  "Tooling & ATC": "#10b981",
-};
+// Dynamic color palette so unlimited alarm categories get distinct colors
+const DYNAMIC_PALETTE = [
+  "#f43f5e",
+  "#06b6d4",
+  "#ef4444",
+  "#f59e0b",
+  "#8b5cf6",
+  "#10b981",
+  "#3b82f6",
+  "#ec4899",
+  "#14b8a6",
+  "#eab308",
+  "#6366f1",
+  "#f97316",
+];
 
 // Dummy dataset covering 2025 & 2026 across months, days, and categories
 const DUMMY_ALARM_EVENTS: AlarmEventRecord[] = [
@@ -96,7 +97,7 @@ const DUMMY_ALARM_EVENTS: AlarmEventRecord[] = [
   { id: "30", date: "2026-12-22", year: 2026, month: 12, day: 22, machineTag: "3", machineName: "MAZAK TURN-02", alarmNumber: "308", alarmTitle: "SPINDLE OVERHEAT", category: "Spindle & Thermal" },
   { id: "31", date: "2026-12-26", year: 2026, month: 12, day: 26, machineTag: "2", machineName: "VMC-850 PRO", alarmNumber: "214", alarmTitle: "COOLANT LEVEL LOW", category: "Coolant & Lubrication" },
 
-  // Earlier months in 2026 (Jan - Nov) for Year Month-Wise Bar Chart
+  // Earlier months in 2026 (Jan - Nov)
   ...[
     { m: 1, count: 18 },
     { m: 2, count: 14 },
@@ -112,7 +113,7 @@ const DUMMY_ALARM_EVENTS: AlarmEventRecord[] = [
   ].flatMap(({ m, count }) =>
     Array.from({ length: count }, (_, idx) => {
       const day = (idx % 28) + 1;
-      const categories: AlarmCategory[] = [
+      const categories = [
         "Servo & Drive Faults",
         "Coolant & Lubrication",
         "Emergency Stop",
@@ -121,7 +122,7 @@ const DUMMY_ALARM_EVENTS: AlarmEventRecord[] = [
         "Tooling & ATC",
       ];
       const cat = categories[idx % categories.length];
-      const alarmMap: Record<AlarmCategory, { num: string; title: string }> = {
+      const alarmMap: Record<string, { num: string; title: string }> = {
         "Servo & Drive Faults": { num: "161", title: "X AXIS DRIVE OVERLOAD" },
         "Coolant & Lubrication": { num: "214", title: "COOLANT LEVEL LOW" },
         "Emergency Stop": { num: "102", title: "SERVOS OFF - E-STOP" },
@@ -144,7 +145,7 @@ const DUMMY_ALARM_EVENTS: AlarmEventRecord[] = [
     })
   ),
 
-  // 2025 sample records so Year switcher is interactive
+  // 2025 sample records
   ...[
     { m: 1, count: 12 },
     { m: 2, count: 15 },
@@ -171,9 +172,7 @@ const DUMMY_ALARM_EVENTS: AlarmEventRecord[] = [
         machineName: "HAAS CNC01",
         alarmNumber: idx % 2 === 0 ? "161" : "214",
         alarmTitle: idx % 2 === 0 ? "X AXIS DRIVE OVERLOAD" : "COOLANT LEVEL LOW",
-        category: (idx % 2 === 0
-          ? "Servo & Drive Faults"
-          : "Coolant & Lubrication") as AlarmCategory,
+        category: idx % 2 === 0 ? "Servo & Drive Faults" : "Coolant & Lubrication",
       };
     })
   ),
@@ -190,22 +189,31 @@ export default function AlarmGraphicalAnalyticsPage() {
   // Hover tooltips
   const [hoveredDay, setHoveredDay] = useState<{ day: number; count: number } | null>(null);
   const [hoveredMonth, setHoveredMonth] = useState<{ label: string; count: number } | null>(null);
+  const [hoveredCategory, setHoveredCategory] = useState<{
+    category: string;
+    count: number;
+    pct: number;
+  } | null>(null);
 
-  // Sync chosenDate when Year or Month changes so the date stays inside the chosen Year-Month
+  const validYear =
+    selectedYear >= 1000 && selectedYear <= 9999 ? selectedYear : 2026;
+
   const handleYearChange = (newYear: number) => {
     setSelectedYear(newYear);
-    const currentDay = chosenDate.split("-")[2] || "01";
-    const maxDay = new Date(newYear, selectedMonth, 0).getDate();
-    const clampedDay = String(Math.min(Number(currentDay), maxDay)).padStart(2, "0");
-    setChosenDate(`${newYear}-${String(selectedMonth).padStart(2, "0")}-${clampedDay}`);
+    if (newYear >= 1000 && newYear <= 9999) {
+      const currentDay = chosenDate.split("-")[2] || "01";
+      const maxDay = new Date(newYear, selectedMonth, 0).getDate();
+      const clampedDay = String(Math.min(Number(currentDay), maxDay)).padStart(2, "0");
+      setChosenDate(`${newYear}-${String(selectedMonth).padStart(2, "0")}-${clampedDay}`);
+    }
   };
 
   const handleMonthChange = (newMonth: number) => {
     setSelectedMonth(newMonth);
     const currentDay = chosenDate.split("-")[2] || "01";
-    const maxDay = new Date(selectedYear, newMonth, 0).getDate();
+    const maxDay = new Date(validYear, newMonth, 0).getDate();
     const clampedDay = String(Math.min(Number(currentDay), maxDay)).padStart(2, "0");
-    setChosenDate(`${selectedYear}-${String(newMonth).padStart(2, "0")}-${clampedDay}`);
+    setChosenDate(`${validYear}-${String(newMonth).padStart(2, "0")}-${clampedDay}`);
   };
 
   const handleChosenDateChange = (newDate: string) => {
@@ -218,15 +226,14 @@ export default function AlarmGraphicalAnalyticsPage() {
   };
 
   // =========================================================================
-  // 1. TOP KPI STATS (Today / Chosen Date Total, This Month Total, Most Frequent Alarm)
+  // 1. TOP KPI STATS
   // =========================================================================
   const kpiStats = useMemo(() => {
     const todayEvents = DUMMY_ALARM_EVENTS.filter((e) => e.date === chosenDate);
     const monthEvents = DUMMY_ALARM_EVENTS.filter(
-      (e) => e.year === selectedYear && e.month === selectedMonth
+      (e) => e.year === validYear && e.month === selectedMonth
     );
 
-    // Most frequently occurring alarm in the selected month (fallback to full dataset)
     const sourceForTop = monthEvents.length > 0 ? monthEvents : DUMMY_ALARM_EVENTS;
     const freqMap = new Map<string, { title: string; num: string; count: number }>();
 
@@ -252,20 +259,20 @@ export default function AlarmGraphicalAnalyticsPage() {
       monthTotal: monthEvents.length,
       topAlarm,
     };
-  }, [chosenDate, selectedYear, selectedMonth]);
+  }, [chosenDate, validYear, selectedMonth]);
 
   // =========================================================================
   // 2. ROW 1 - COL 1: DAY-WISE TOTAL ALARMS FOR SELECTED YEAR & MONTH
   // =========================================================================
   const dayWiseSeries = useMemo(() => {
-    const daysInMonth = new Date(selectedYear, selectedMonth, 0).getDate();
+    const daysInMonth = new Date(validYear, selectedMonth, 0).getDate();
     const counts = Array.from({ length: daysInMonth }, (_, i) => ({
       day: i + 1,
       count: 0,
     }));
 
     DUMMY_ALARM_EVENTS.forEach((ev) => {
-      if (ev.year === selectedYear && ev.month === selectedMonth) {
+      if (ev.year === validYear && ev.month === selectedMonth) {
         if (ev.day >= 1 && ev.day <= daysInMonth) {
           counts[ev.day - 1].count += 1;
         }
@@ -274,7 +281,7 @@ export default function AlarmGraphicalAnalyticsPage() {
 
     const maxCount = Math.max(1, ...counts.map((c) => c.count));
     return { items: counts, maxCount };
-  }, [selectedYear, selectedMonth]);
+  }, [validYear, selectedMonth]);
 
   // =========================================================================
   // 3. ROW 1 - COL 2: YEAR MONTH-WISE TOTAL ALARMS (JAN - DEC)
@@ -287,7 +294,7 @@ export default function AlarmGraphicalAnalyticsPage() {
     }));
 
     DUMMY_ALARM_EVENTS.forEach((ev) => {
-      if (ev.year === selectedYear && ev.month >= 1 && ev.month <= 12) {
+      if (ev.year === validYear && ev.month >= 1 && ev.month <= 12) {
         counts[ev.month - 1].count += 1;
       }
     });
@@ -295,7 +302,7 @@ export default function AlarmGraphicalAnalyticsPage() {
     const maxCount = Math.max(1, ...counts.map((c) => c.count));
     const yearTotal = counts.reduce((acc, c) => acc + c.count, 0);
     return { items: counts, maxCount, yearTotal };
-  }, [selectedYear]);
+  }, [validYear]);
 
   // =========================================================================
   // 4. ROW 2: ALARM BY CATEGORY ON CHOSEN DATE
@@ -304,20 +311,22 @@ export default function AlarmGraphicalAnalyticsPage() {
     const dateEvents = DUMMY_ALARM_EVENTS.filter((e) => e.date === chosenDate);
     const total = dateEvents.length;
 
-    const allCategories = Object.keys(CATEGORY_COLORS) as AlarmCategory[];
-    const rows = allCategories.map((cat) => {
-      const count = dateEvents.filter((e) => e.category === cat).length;
-      const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-      return {
-        category: cat,
-        count,
-        pct,
-        color: CATEGORY_COLORS[cat],
-      };
+    const countMap = new Map<string, number>();
+    dateEvents.forEach((ev) => {
+      countMap.set(ev.category, (countMap.get(ev.category) || 0) + 1);
     });
 
-    rows.sort((a, b) => b.count - a.count);
-    return { rows, total };
+    const rows = Array.from(countMap.entries())
+      .map(([category, count], idx) => ({
+        category,
+        count,
+        pct: total > 0 ? Math.round((count / total) * 100) : 0,
+        color: DYNAMIC_PALETTE[idx % DYNAMIC_PALETTE.length],
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    const maxCount = Math.max(1, ...rows.map((r) => r.count));
+    return { rows, total, maxCount };
   }, [chosenDate]);
 
   // Donut SVG geometry
@@ -326,43 +335,30 @@ export default function AlarmGraphicalAnalyticsPage() {
   let cumulativeFraction = 0;
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full space-y-2">
       {/* =====================================================================
           HEADER
       ===================================================================== */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
         <div>
-          <p
-            style={{ fontSize: fonts.xs }}
-            className="text-rose-500 font-bold uppercase tracking-wider"
-          >
-            Visual Fault & Trend Intelligence
-          </p>
+          
           <h1
             style={{ fontSize: fonts["3xl"], color: colors.textPrimary }}
             className="font-bold tracking-tight mt-1 flex items-center gap-2.5"
           >
             <BarChart3 className="h-7 w-7 text-rose-500" />
-            Alarm Analytics & Graphical View
+            Alarm Dashboard & Analytics
           </h1>
         </div>
-
-        <span
-          style={{ fontSize: fonts.xs, color: colors.textMuted }}
-          className="font-mono"
-        >
-          Active Period: {MONTH_NAMES[selectedMonth - 1]} {selectedYear} • Selected Date: {chosenDate}
-        </span>
       </div>
 
       {/* =====================================================================
-          TOP KPI STATS (3 CARDS: Today Total, This Month Total, Most Frequent Alarm)
+          TOP KPI STATS (3 CARDS)
       ===================================================================== */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
-        {/* KPI 1: Today's Alarms Total */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 w-full">
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="border rounded-2xl p-5 flex items-center justify-between"
+          className="border rounded-2xl p-3 flex items-center justify-between"
         >
           <div>
             <p
@@ -377,29 +373,22 @@ export default function AlarmGraphicalAnalyticsPage() {
             >
               {kpiStats.todayTotal}
             </p>
-            <p
-              style={{ fontSize: fonts.xs, color: colors.textSecondary }}
-              className="mt-1"
-            >
-              Alarms triggered on chosen date
-            </p>
           </div>
           <div className="h-12 w-12 rounded-2xl bg-rose-500/15 flex items-center justify-center shrink-0">
             <ShieldAlert className="h-6 w-6 text-rose-500" />
           </div>
         </div>
 
-        {/* KPI 2: This Month Total */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="border rounded-2xl p-5 flex items-center justify-between"
+          className="border rounded-2xl p-3 flex items-center justify-between"
         >
           <div>
             <p
               style={{ fontSize: fonts.xs, color: colors.textMuted }}
               className="font-bold uppercase tracking-wider"
             >
-              This Month Alarms ({MONTH_NAMES[selectedMonth - 1]} {selectedYear})
+              This Month Alarms ({MONTH_NAMES[selectedMonth - 1]} {validYear})
             </p>
             <p
               style={{ fontSize: fonts["3xl"], color: colors.accent }}
@@ -407,22 +396,16 @@ export default function AlarmGraphicalAnalyticsPage() {
             >
               {kpiStats.monthTotal}
             </p>
-            <p
-              style={{ fontSize: fonts.xs, color: colors.textSecondary }}
-              className="mt-1"
-            >
-              Total logged faults in selected month
-            </p>
+            
           </div>
           <div className="h-12 w-12 rounded-2xl bg-cyan-500/15 flex items-center justify-center shrink-0">
             <CalendarDays className="h-6 w-6 text-cyan-500" />
           </div>
         </div>
 
-        {/* KPI 3: Most Frequent Alarm */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="border rounded-2xl p-5 flex items-center justify-between gap-3"
+          className="border rounded-2xl p-3 flex items-center justify-between gap-3"
         >
           <div className="min-w-0">
             <p
@@ -451,7 +434,7 @@ export default function AlarmGraphicalAnalyticsPage() {
               <span className="text-amber-500 font-extrabold">
                 {kpiStats.topAlarm.count} times
               </span>{" "}
-              in {MONTH_NAMES[selectedMonth - 1]} {selectedYear}
+              in {MONTH_NAMES[selectedMonth - 1]} {validYear}
             </p>
           </div>
           <div className="h-12 w-12 rounded-2xl bg-amber-500/15 flex items-center justify-center shrink-0">
@@ -461,15 +444,13 @@ export default function AlarmGraphicalAnalyticsPage() {
       </div>
 
       {/* =====================================================================
-          ROW 1 (TWO COLUMNS):
-          COL 1: DAY-WISE TOTAL ALARMS (Choose Year & Month)
-          COL 2: YEAR MONTH-WISE ALARMS (Jan - Dec for Chosen Year)
+          ROW 1 (TWO COLUMNS): DAY-WISE ALARMS & YEAR MONTH-WISE ALARMS
       ===================================================================== */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 w-full">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-2 w-full">
         {/* COLUMN 1 (6 Cols): Day-Wise Total Alarms for Selected Month */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="xl:col-span-6 border rounded-2xl p-5 flex flex-col justify-between"
+          className="xl:col-span-6 border rounded-2xl p-3 flex flex-col justify-between"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
@@ -482,34 +463,37 @@ export default function AlarmGraphicalAnalyticsPage() {
                   Day-Wise Total Alarms
                 </h2>
               </div>
-              <p
-                style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                className="mt-0.5"
-              >
-                {hoveredDay
-                  ? `Day ${String(hoveredDay.day).padStart(2, "0")} ${
-                      MONTH_NAMES[selectedMonth - 1]
-                    } ${selectedYear}: ${hoveredDay.count} alarms`
-                  : `Daily breakdown for ${MONTH_NAMES[selectedMonth - 1]} ${selectedYear}`}
-              </p>
+              
             </div>
 
-            {/* Year & Month Selectors */}
+            {/* Year Numeric Input & Month Select */}
             <div className="flex items-center gap-2">
-              <select
-                value={selectedYear}
-                onChange={(e) => handleYearChange(Number(e.target.value))}
+              <input
+                type="number"
+                min={2000}
+                max={2100}
+                value={selectedYear || ""}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (!Number.isNaN(val)) {
+                    handleYearChange(val);
+                  }
+                }}
+                onBlur={() => {
+                  if (!selectedYear || selectedYear < 1900 || selectedYear > 2200) {
+                    handleYearChange(2026);
+                  }
+                }}
+                placeholder="Year"
+                aria-label="Year"
                 style={{
                   backgroundColor: colors.bgPrimary,
                   borderColor: colors.border,
                   color: colors.textPrimary,
                   fontSize: fonts.xs,
                 }}
-                className="px-3 py-1.5 rounded-xl border font-bold outline-none cursor-pointer"
-              >
-                <option value={2026}>2026</option>
-                <option value={2025}>2025</option>
-              </select>
+                className="w-24 px-3 py-1.5 rounded-xl border font-mono font-bold outline-none focus:ring-2 focus:ring-rose-500/40"
+              />
 
               <select
                 value={selectedMonth}
@@ -531,7 +515,6 @@ export default function AlarmGraphicalAnalyticsPage() {
             </div>
           </div>
 
-          {/* Day-Wise Vertical Bar Chart */}
           <div
             style={{ backgroundColor: colors.bgPrimary, borderColor: colors.border }}
             className="border rounded-xl p-4 pt-6"
@@ -541,8 +524,11 @@ export default function AlarmGraphicalAnalyticsPage() {
                 const heightPct =
                   item.count === 0
                     ? 4
-                    : Math.max(12, Math.round((item.count / dayWiseSeries.maxCount) * 100));
-                const dateStr = `${selectedYear}-${String(selectedMonth).padStart(
+                    : Math.max(
+                        12,
+                        Math.round((item.count / dayWiseSeries.maxCount) * 100)
+                      );
+                const dateStr = `${validYear}-${String(selectedMonth).padStart(
                   2,
                   "0"
                 )}-${String(item.day).padStart(2, "0")}`;
@@ -554,7 +540,7 @@ export default function AlarmGraphicalAnalyticsPage() {
                     onMouseEnter={() => setHoveredDay(item)}
                     onMouseLeave={() => setHoveredDay(null)}
                     onClick={() => handleChosenDateChange(dateStr)}
-                    title={`Day ${item.day}: ${item.count} alarms (Click to view categories)`}
+                    title={`Day ${item.day}: ${item.count} alarms`}
                     className="flex-1 h-full flex flex-col items-center justify-end group cursor-pointer"
                   >
                     <span
@@ -595,19 +581,14 @@ export default function AlarmGraphicalAnalyticsPage() {
                 );
               })}
             </div>
-            <p
-              style={{ fontSize: fonts.xs, color: colors.textMuted }}
-              className="text-center mt-2"
-            >
-              Tip: Click any day bar to inspect its category breakdown below
-            </p>
+            
           </div>
         </div>
 
         {/* COLUMN 2 (6 Cols): Year Month-Wise Alarms */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="xl:col-span-6 border rounded-2xl p-5 flex flex-col justify-between"
+          className="xl:col-span-6 border rounded-2xl p-3 flex flex-col justify-between"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
@@ -617,17 +598,10 @@ export default function AlarmGraphicalAnalyticsPage() {
                   style={{ fontSize: fonts.base, color: colors.textPrimary }}
                   className="font-bold"
                 >
-                  Year Month-Wise Alarms ({selectedYear})
+                  Year Month-Wise Alarms ({validYear})
                 </h2>
               </div>
-              <p
-                style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                className="mt-0.5"
-              >
-                {hoveredMonth
-                  ? `${hoveredMonth.label} ${selectedYear}: ${hoveredMonth.count} total alarms`
-                  : `Annual total: ${monthWiseSeries.yearTotal} alarms across 12 months`}
-              </p>
+              
             </div>
 
             <span
@@ -639,11 +613,10 @@ export default function AlarmGraphicalAnalyticsPage() {
               }}
               className="px-3 py-1 rounded-xl border font-mono font-bold self-start sm:self-auto"
             >
-              FY {selectedYear}
+              FY {validYear}
             </span>
           </div>
 
-          {/* Month-Wise Vertical Bar Chart */}
           <div
             style={{ backgroundColor: colors.bgPrimary, borderColor: colors.border }}
             className="border rounded-xl p-4 pt-6"
@@ -667,7 +640,7 @@ export default function AlarmGraphicalAnalyticsPage() {
                     }
                     onMouseLeave={() => setHoveredMonth(null)}
                     onClick={() => handleMonthChange(mItem.monthIndex)}
-                    title={`${mItem.label} ${selectedYear}: ${mItem.count} alarms`}
+                    title={`${mItem.label} ${validYear}: ${mItem.count} alarms`}
                     className="flex-1 h-full flex flex-col items-center justify-end group cursor-pointer"
                   >
                     <span
@@ -700,25 +673,22 @@ export default function AlarmGraphicalAnalyticsPage() {
                 );
               })}
             </div>
-            <p
-              style={{ fontSize: fonts.xs, color: colors.textMuted }}
-              className="text-center mt-2"
-            >
-              Tip: Click any month bar to switch the Day-Wise chart on the left
-            </p>
+            
           </div>
         </div>
       </div>
 
       {/* =====================================================================
-          ROW 2: ALARM BY CATEGORY ON CHOSEN DATE
+          ROW 2: ALARM BY CATEGORY ON CHOSEN DATE (LEFT: PIE/DONUT | RIGHT: BAR CHART)
       ===================================================================== */}
       <div
         style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-        className="border rounded-2xl p-5"
+        className="border rounded-2xl p-3"
       >
-        {/* Header with Date Picker */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b" style={{ borderColor: colors.border }}>
+        <div
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b"
+          style={{ borderColor: colors.border }}
+        >
           <div>
             <div className="flex items-center gap-2">
               <PieChartIcon className="h-5 w-5 text-amber-500" />
@@ -729,13 +699,7 @@ export default function AlarmGraphicalAnalyticsPage() {
                 Alarm by Category (Chosen Date)
               </h2>
             </div>
-            <p
-              style={{ fontSize: fonts.xs, color: colors.textMuted }}
-              className="mt-0.5"
-            >
-              Distribution of alarm categories triggered on{" "}
-              <span className="font-mono font-bold">{chosenDate}</span>
-            </p>
+            
           </div>
 
           <div className="flex items-center gap-2">
@@ -761,7 +725,6 @@ export default function AlarmGraphicalAnalyticsPage() {
           </div>
         </div>
 
-        {/* Donut Chart + Category Progress Bars */}
         {categoryBreakdown.total === 0 ? (
           <div
             style={{ fontSize: fonts.base, color: colors.textMuted }}
@@ -771,9 +734,9 @@ export default function AlarmGraphicalAnalyticsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center pt-5">
-            {/* Left: SVG Donut Chart */}
+            {/* Left (4 Cols): SVG Donut Pie Chart */}
             <div className="lg:col-span-4 flex flex-col items-center justify-center">
-              <div className="relative w-48 h-48">
+              <div className="relative w-52 h-52">
                 <svg viewBox="0 0 180 180" className="w-full h-full -rotate-90">
                   <circle
                     cx="90"
@@ -783,31 +746,37 @@ export default function AlarmGraphicalAnalyticsPage() {
                     stroke={mode === "dark" ? "#1e293b" : "#e2e8f0"}
                     strokeWidth="22"
                   />
-                  {categoryBreakdown.rows
-                    .filter((r) => r.count > 0)
-                    .map((seg) => {
-                      const fraction = seg.count / categoryBreakdown.total;
-                      const strokeDasharray = `${
-                        fraction * donutCircumference
-                      } ${donutCircumference}`;
-                      const strokeDashoffset =
-                        -cumulativeFraction * donutCircumference;
-                      cumulativeFraction += fraction;
+                  {categoryBreakdown.rows.map((seg) => {
+                    const fraction = seg.count / categoryBreakdown.total;
+                    const strokeDasharray = `${
+                      fraction * donutCircumference
+                    } ${donutCircumference}`;
+                    const strokeDashoffset =
+                      -cumulativeFraction * donutCircumference;
+                    cumulativeFraction += fraction;
 
-                      return (
-                        <circle
-                          key={seg.category}
-                          cx="90"
-                          cy="90"
-                          r={donutRadius}
-                          fill="none"
-                          stroke={seg.color}
-                          strokeWidth="22"
-                          strokeDasharray={strokeDasharray}
-                          strokeDashoffset={strokeDashoffset}
-                        />
-                      );
-                    })}
+                    const isDimmed =
+                      hoveredCategory &&
+                      hoveredCategory.category !== seg.category;
+
+                    return (
+                      <circle
+                        key={seg.category}
+                        cx="90"
+                        cy="90"
+                        r={donutRadius}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth="22"
+                        strokeDasharray={strokeDasharray}
+                        strokeDashoffset={strokeDashoffset}
+                        style={{
+                          opacity: isDimmed ? 0.35 : 1,
+                          transition: "opacity 0.2s ease",
+                        }}
+                      />
+                    );
+                  })}
                 </svg>
 
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
@@ -815,64 +784,108 @@ export default function AlarmGraphicalAnalyticsPage() {
                     style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
                     className="font-extrabold font-mono leading-none"
                   >
-                    {categoryBreakdown.total}
+                    {hoveredCategory
+                      ? hoveredCategory.count
+                      : categoryBreakdown.total}
                   </span>
                   <span
                     style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                    className="font-semibold mt-1"
+                    className="font-semibold mt-1 px-3 truncate max-w-[130px]"
                   >
-                    Total Alarms
+                    {hoveredCategory
+                      ? hoveredCategory.category
+                      : "Total Alarms"}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Right: Category Breakdown Bars */}
-            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {categoryBreakdown.rows.map((item) => (
-                <div
-                  key={item.category}
-                  style={{
-                    backgroundColor: colors.bgPrimary,
-                    borderColor: colors.border,
-                  }}
-                  className="p-3.5 rounded-xl border space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        style={{ backgroundColor: item.color }}
-                        className="h-3 w-3 rounded-full shrink-0"
-                      />
-                      <span
-                        style={{ fontSize: fonts.xs, color: colors.textPrimary }}
-                        className="font-bold truncate"
-                      >
-                        {item.category}
-                      </span>
-                    </div>
-                    <span
-                      style={{ fontSize: fonts.xs, color: colors.textPrimary }}
-                      className="font-mono font-extrabold shrink-0"
-                    >
-                      {item.count} ({item.pct}%)
-                    </span>
-                  </div>
+            {/* Right (8 Cols): Vertical Bar Chart (Supports Unlimited Categories) */}
+            <div
+              style={{
+                backgroundColor: colors.bgPrimary,
+                borderColor: colors.border,
+              }}
+              className="lg:col-span-8 border rounded-xl p-4 pt-6 overflow-x-auto"
+            >
+              <div
+                style={{
+                  minWidth: `${Math.max(480, categoryBreakdown.rows.length * 95)}px`,
+                }}
+                className="h-60 flex items-end gap-4 px-2"
+              >
+                {categoryBreakdown.rows.map((item) => {
+                  const heightPct = Math.max(
+                    12,
+                    Math.round((item.count / categoryBreakdown.maxCount) * 100)
+                  );
+                  const isHovered =
+                    hoveredCategory?.category === item.category;
 
-                  <div
-                    style={{ backgroundColor: colors.bgCard }}
-                    className="h-2 w-full rounded-full overflow-hidden"
-                  >
+                  return (
                     <div
-                      style={{
-                        width: `${item.pct}%`,
-                        backgroundColor: item.color,
-                      }}
-                      className="h-full rounded-full transition-all duration-300"
-                    />
-                  </div>
-                </div>
-              ))}
+                      key={item.category}
+                      onMouseEnter={() =>
+                        setHoveredCategory({
+                          category: item.category,
+                          count: item.count,
+                          pct: item.pct,
+                        })
+                      }
+                      onMouseLeave={() => setHoveredCategory(null)}
+                      title={`${item.category}: ${item.count} alarms (${item.pct}%)`}
+                      className="flex-1 min-w-[78px] h-full flex flex-col items-center justify-end group cursor-pointer"
+                    >
+                      <span
+                        style={{
+                          fontSize: fonts.xs,
+                          color: colors.textPrimary,
+                        }}
+                        className="font-mono font-extrabold mb-1.5 whitespace-nowrap"
+                      >
+                        {item.count}{" "}
+                        <span
+                          style={{ color: colors.textMuted }}
+                          className="font-semibold"
+                        >
+                          ({item.pct}%)
+                        </span>
+                      </span>
+
+                      <div
+                        style={{
+                          height: `${heightPct}%`,
+                          backgroundColor: item.color,
+                          transform: isHovered ? "scaleY(1.03)" : "scaleY(1)",
+                          transformOrigin: "bottom",
+                        }}
+                        className="w-full max-w-[52px] rounded-t-lg transition-all duration-200 group-hover:brightness-110 shadow-sm"
+                      />
+
+                      <div className="mt-2 w-full text-center">
+                        <div className="flex items-center justify-center gap-1">
+                          <span
+                            style={{ backgroundColor: item.color }}
+                            className="h-2 w-2 rounded-full shrink-0"
+                          />
+                          <span
+                            style={{
+                              fontSize: "11px",
+                              color: isHovered
+                                ? colors.textPrimary
+                                : colors.textSecondary,
+                            }}
+                            className="font-bold truncate block max-w-[92px]"
+                            title={item.category}
+                          >
+                            {item.category}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}

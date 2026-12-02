@@ -137,16 +137,11 @@ export default function ActiveAlarmsPage() {
   }, [alarmRows, searchQuery]);
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-2">
       {/* Header + Controls */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <p
-            style={{ fontSize: fonts.xs }}
-            className="text-rose-500 font-bold uppercase tracking-wider"
-          >
-            MTConnect Fault & Condition Stream
-          </p>
+          
           <h1
             style={{ fontSize: fonts["3xl"], color: colors.textPrimary }}
             className="font-bold tracking-tight mt-1 flex items-center gap-2.5"
@@ -154,14 +149,7 @@ export default function ActiveAlarmsPage() {
             <ShieldAlert className="h-7 w-7 text-rose-500" />
             Active Alarms Diagnostics
           </h1>
-          <p
-            style={{ fontSize: fonts.xs, color: colors.textMuted }}
-            className="mt-1 font-mono"
-          >
-            Configured Machines: {totalConfiguredMachines} • Active Alarms:{" "}
-            {alarmRows.length}
-            {lastSynced ? ` • Last Synced: ${lastSynced} IST` : ""}
-          </p>
+          
         </div>
 
         {/* Search & Refresh */}
@@ -243,15 +231,15 @@ export default function ActiveAlarmsPage() {
             >
               {[
                 "Machine",
-                "Alarm #",
+                "Alarm Number",
                 "Alarm Message",
                 "RunStatus",
-                "Timestamp (IST)",
+                "Timestamp",
               ].map((h) => (
                 <th
                   key={h}
                   style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                  className="p-4 uppercase tracking-wider font-bold"
+                  className="p-2 uppercase tracking-wider font-bold"
                 >
                   {h}
                 </th>
@@ -264,7 +252,7 @@ export default function ActiveAlarmsPage() {
                 <td
                   colSpan={5}
                   style={{ fontSize: fonts.base, color: colors.textMuted }}
-                  className="p-8 text-center font-semibold"
+                  className="p-4 text-center font-semibold"
                 >
                   Loading active alarms from configured machines...
                 </td>
@@ -295,31 +283,31 @@ export default function ActiveAlarmsPage() {
                   >
                     <td
                       style={{ fontSize: fonts.sm, color: colors.textPrimary }}
-                      className="p-4 font-extrabold whitespace-nowrap"
+                      className="p-2 font-extrabold whitespace-nowrap"
                     >
                       <div>
-                        {row.tagNo} – {masterMachineName}
+                        {row.tagNo} – {masterMachineName} 
                       </div>
                       <div
                         style={{ fontSize: fonts.xs, color: colors.textMuted }}
                         className="font-mono font-normal"
                       >
-                        SL #{row.sl_no}
+                        {/* SL #{row.sl_no}
                         {row.machineName &&
                         row.displayName &&
                         row.machineName !== row.displayName
                           ? ` (${row.machineName})`
-                          : ""}
+                          : ""} */}
                       </div>
                     </td>
-                    <td style={{ fontSize: fonts.xs }} className="p-4">
+                    <td style={{ fontSize: fonts.xs }} className="p-2">
                       <span className="px-2.5 py-1 rounded bg-rose-500/15 text-rose-500 font-mono font-bold">
                         {row.alarmNumber}
                       </span>
                     </td>
                     <td
                       style={{ fontSize: fonts.sm }}
-                      className="p-4 text-rose-500 font-bold"
+                      className="p-2 text-rose-500 font-bold"
                     >
                       <div className="flex items-center gap-2">
                         <AlertOctagon className="h-4 w-4 shrink-0" />
@@ -331,13 +319,13 @@ export default function ActiveAlarmsPage() {
                         fontSize: fonts.xs,
                         color: colors.textSecondary,
                       }}
-                      className="p-4 font-semibold"
+                      className="p-2 font-semibold"
                     >
                       {row.runStatus}
                     </td>
                     <td
                       style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                      className="p-4 font-mono whitespace-nowrap"
+                      className="p-2 font-mono whitespace-nowrap"
                     >
                       {formatToIST(row.timestamp)}
                     </td>

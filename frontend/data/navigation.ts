@@ -99,17 +99,18 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
     icon: ShieldAlert,
     children: [
       {
+        id: "Trends",
+        label: "Alarm Dashboard",
+        href: "/alarm-report/alarmDetailsGraph",
+        icon: Layers,
+      },
+      {
         id: "History",
         label: "Alarm History",
         href: "/alarm-report/alarm",
         icon: ShieldAlert,
       },
-      {
-        id: "Trends",
-        label: "Alarm Trends",
-        href: "/alarm-report/alarmDetailsGraph",
-        icon: Layers,
-      },
+      
       
     ],
   },
