@@ -51,6 +51,13 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
     badge: "",
     
   },
+  {
+    id: "active-alarms",
+    label: "Active Alarms",
+    href: "/alerts",
+    icon: ShieldAlert,
+    badge: "",
+  },
   // {
   //   id: "telemetry-detail",
   //   label: "Cycle & Axis Inspector",
@@ -86,12 +93,27 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
     ],
   },
   {
-    id: "active-alarms",
-    label: "Active Alarms",
-    href: "/alerts",
+    id: "AlarmsReports",
+    label: "Alarms Reports",
+    href: "/alarm-report/alarm",
     icon: ShieldAlert,
-    badge: "",
+    children: [
+      {
+        id: "History",
+        label: "Alarm History",
+        href: "/alarm-report/alarm",
+        icon: ShieldAlert,
+      },
+      {
+        id: "Trends",
+        label: "Alarm Trends",
+        href: "/alarm-report/alarmDetailsGraph",
+        icon: Layers,
+      },
+      
+    ],
   },
+  
   {
     id: "Configurations",
     label: "Configurations",

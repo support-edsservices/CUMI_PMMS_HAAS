@@ -696,12 +696,7 @@ export default function FirstPageCommandDashboard() {
             >
               Machine Overview ({machines.length})
             </h2>
-            <span
-              style={{ fontSize: fonts.xs, color: colors.textMuted }}
-              className="hidden sm:inline"
-            >
-              (Auto-refreshes every 30s{lastSynced ? ` • Last synced: ${lastSynced}` : ""})
-            </span>
+            
           </div>
 
           <div className="flex items-center gap-3">
