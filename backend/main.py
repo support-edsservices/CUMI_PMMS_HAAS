@@ -19,6 +19,7 @@ from routes.configurations.masterEntry import (
     router as master_entry_router,
 )
 from routes.live.liveDashboard import router as live_dashboard_router
+from routes.live.machineInspector import router as machine_inspector_router
 
 
 
@@ -50,6 +51,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(master_entry_router)
 app.include_router(live_dashboard_router)
+app.include_router(machine_inspector_router)
 
 
 @app.get("/health")

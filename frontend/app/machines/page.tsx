@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import {
   Search,
   Activity,
@@ -16,44 +16,275 @@ import {
   X,
   ChevronDown,
   Crosshair,
+  RefreshCw,
+  AlertTriangle,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
-import { FLEET_MACHINES_10, FleetMachine } from "@/data/mockMachines";
+import { useAuth } from "@/context/AuthContext";
+import { BASE_URL } from "@/ENUM";
+
+export type MachineRunState = "Running" | "Idle" | "Stopped" | "Maintenance";
+
+export interface MachineAlarm {
+  alarmNumber: string;
+  severity: "CRITICAL" | "WARNING" | "INFO";
+  title: string;
+  description: string;
+  timestamp: string;
+  timeShort: string;
+}
+
+export interface InspectorMachine {
+  sl_no: number;
+  id: string;
+  order_no: number;
+  deviceName: string;
+  displayName: string;
+  ip_address: string;
+  port_no: number;
+  jsonFound: boolean;
+  extractedAt: string | null;
+  status: MachineRunState;
+  runStatus: string;
+  availability: string;
+  controllerMode: string;
+  program: string;
+  spindleSpeed: number;
+  maxSpindleSpeed: number;
+  spindleLoad: number;
+  rapidOverride: number;
+  feedrateOverride: number;
+  xAxisLoad: number;
+  yAxisLoad: number;
+  zAxisLoad: number;
+  xPosition: number;
+  yPosition: number;
+  zPosition: number;
+  machineRunTimeHrs: number;
+  accumulatedTimeHrs: number;
+  thisCycleSec: number;
+  lastCycleSec: number;
+  cycleRemainingSec: number;
+  m30Counter: number;
+  emergencyStop: string;
+  machineCondition: string;
+  todayTotalAlarms: number;
+  alarms: MachineAlarm[];
+}
+
+const POLL_INTERVAL_MS = 15000;
 
 export default function MachineWiseInspectorPage() {
   const { fonts, colors, mode } = useTheme();
+  const { accessToken } = useAuth();
+
+  const [machines, setMachines] = useState<InspectorMachine[]>([]);
+  const [selectedSlNo, setSelectedSlNo] = useState<number | null>(null);
+  const [activeMachineData, setActiveMachineData] =
+    useState<InspectorMachine | null>(null);
+
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string>(FLEET_MACHINES_10[0].id);
   const [isAlarmsModalOpen, setIsAlarmsModalOpen] = useState(false);
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastSynced, setLastSynced] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const isFirstLoad = useRef(true);
+
+  const authHeaders = useCallback((): HeadersInit => {
+    const token =
+      accessToken ||
+      (typeof window !== "undefined"
+        ? localStorage.getItem("access_token")
+        : null);
+    return {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  }, [accessToken]);
+
+  // 1. Load machine list for selector & shop-floor alarms
+  const fetchMachineList = useCallback(async () => {
+    try {
+      const res = await fetch(`${BASE_URL}/api/live/machine-inspector/machines`, {
+        method: "GET",
+        headers: authHeaders(),
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "Failed to fetch machine list.");
+      }
+
+      const list: InspectorMachine[] = data.machines || [];
+      setMachines(list);
+      setErrorMsg(null);
+
+      setSelectedSlNo((prev) => {
+        if (prev !== null && list.some((m) => m.sl_no === prev)) return prev;
+        if (typeof window !== "undefined") {
+          const qp = new URLSearchParams(window.location.search).get("sl_no");
+          const parsedQp = qp ? Number(qp) : NaN;
+          if (!Number.isNaN(parsedQp) && list.some((m) => m.sl_no === parsedQp)) {
+            return parsedQp;
+          }
+        }
+        return list.length > 0 ? list[0].sl_no : null;
+      });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Error loading machines."
+      );
+    } finally {
+      if (isFirstLoad.current) {
+        setIsLoading(false);
+        isFirstLoad.current = false;
+      }
+    }
+  }, [authHeaders]);
+
+  // 2. Load individual selected machine telemetry
+  const fetchSingleMachine = useCallback(
+    async (slNo: number) => {
+      setIsRefreshing(true);
+      try {
+        const res = await fetch(`${BASE_URL}/api/live/machine-inspector/${slNo}`, {
+          method: "GET",
+          headers: authHeaders(),
+          credentials: "include",
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(
+            data.detail || `Failed to fetch telemetry for SL_NO ${slNo}.`
+          );
+        }
+
+        if (data.machine) {
+          setActiveMachineData(data.machine);
+          setMachines((prev) =>
+            prev.map((m) => (m.sl_no === slNo ? data.machine : m))
+          );
+          setLastSynced(new Date().toLocaleTimeString());
+          setErrorMsg(null);
+        }
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : "Error refreshing machine telemetry."
+        );
+      } finally {
+        setIsRefreshing(false);
+      }
+    },
+    [authHeaders]
+  );
+
+  useEffect(() => {
+    fetchMachineList();
+  }, [fetchMachineList]);
+
+  useEffect(() => {
+    if (selectedSlNo === null) return;
+    fetchSingleMachine(selectedSlNo);
+
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchSingleMachine(selectedSlNo);
+      }
+    }, POLL_INTERVAL_MS);
+
+    return () => clearInterval(timer);
+  }, [selectedSlNo, fetchSingleMachine]);
 
   // Filter dropdown options by search text
   const filteredMachines = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return FLEET_MACHINES_10;
-    return FLEET_MACHINES_10.filter(
+    if (!q) return machines;
+    return machines.filter(
       (m) =>
         m.id.toLowerCase().includes(q) ||
         m.deviceName.toLowerCase().includes(q) ||
-        m.model.toLowerCase().includes(q)
+        m.displayName.toLowerCase().includes(q) ||
+        String(m.sl_no).includes(q)
     );
-  }, [searchQuery]);
+  }, [searchQuery, machines]);
 
-  // Active selected machine
-  const activeMachine: FleetMachine = useMemo(() => {
-    const foundInFiltered = filteredMachines.find((m) => m.id === selectedId);
-    if (foundInFiltered) return foundInFiltered;
-    if (filteredMachines.length > 0) return filteredMachines[0];
+  const activeMachine: InspectorMachine | null = useMemo(() => {
+    if (
+      activeMachineData &&
+      (selectedSlNo === null || activeMachineData.sl_no === selectedSlNo)
+    ) {
+      return activeMachineData;
+    }
     return (
-      FLEET_MACHINES_10.find((m) => m.id === selectedId) || FLEET_MACHINES_10[0]
+      machines.find((m) => m.sl_no === selectedSlNo) ||
+      filteredMachines[0] ||
+      machines[0] ||
+      null
     );
-  }, [filteredMachines, selectedId]);
+  }, [activeMachineData, selectedSlNo, machines, filteredMachines]);
 
-  const mtRunStatus =
-    activeMachine.status === "Running"
-      ? "ACTIVE"
-      : activeMachine.status === "Stopped"
-      ? "STOPPED"
-      : "INTERRUPTED";
+  const allFleetAlarms = useMemo(
+    () =>
+      machines.flatMap((m) =>
+        m.alarms.map((a) => ({
+          time: a.timeShort,
+          machine: m.id,
+          sl_no: m.sl_no,
+          deviceName: m.deviceName,
+          alarm: a.title,
+          status:
+            a.severity === "INFO" ? ("Cleared" as const) : ("Active" as const),
+          fullTimestamp: a.timestamp,
+          alarmNumber: a.alarmNumber,
+          description: a.description,
+        }))
+      ),
+    [machines]
+  );
+
+  const alarmTableRows = useMemo(() => {
+    if (!activeMachine) return [];
+    const machineRows = activeMachine.alarms.map((a) => ({
+      time: a.timeShort,
+      machine: activeMachine.id,
+      alarm: a.title,
+      status: a.severity === "INFO" ? ("Cleared" as const) : ("Active" as const),
+      fullTimestamp: a.timestamp,
+      alarmNumber: a.alarmNumber,
+      description: a.description,
+    }));
+
+    return machineRows.length > 0 ? machineRows : allFleetAlarms;
+  }, [activeMachine, allFleetAlarms]);
+
+  if (isLoading && !activeMachine) {
+    return (
+      <div
+        style={{ color: colors.textMuted, fontSize: fonts.base }}
+        className="w-full p-12 text-center font-semibold"
+      >
+        Loading live machine telemetry...
+      </div>
+    );
+  }
+
+  if (!activeMachine) {
+    return (
+      <div
+        style={{ color: colors.textMuted, fontSize: fonts.base }}
+        className="w-full p-12 text-center font-semibold"
+      >
+        No machines configured in Machine Master.
+      </div>
+    );
+  }
+
+  const mtRunStatus = activeMachine.runStatus || "STOPPED";
 
   const statusBadgeColor =
     activeMachine.status === "Running"
@@ -65,9 +296,10 @@ export default function MachineWiseInspectorPage() {
       : "#f59e0b";
 
   // Spindle Gauge Arc Math (Semi-circle)
+  const maxSpindle = activeMachine.maxSpindleSpeed || 12000;
   const spindleRatio = Math.min(
     1,
-    Math.max(0, activeMachine.spindleSpeed / activeMachine.maxSpindleSpeed)
+    Math.max(0, activeMachine.spindleSpeed / maxSpindle)
   );
   const spindlePct = Math.round(spindleRatio * 100);
   const radius = 84;
@@ -83,7 +315,7 @@ export default function MachineWiseInspectorPage() {
     ((activeMachine.lastCycleSec + activeMachine.thisCycleSec) / 120).toFixed(1)
   );
 
-  // Servo Axis Load & Override Bars (Matching image_471063.png)
+  // Servo Axis Load & Override Bars
   const loadAndOverrideBars = [
     {
       label: "X_Axis_Load",
@@ -139,54 +371,37 @@ export default function MachineWiseInspectorPage() {
     },
   ];
 
-  // Alarms Table Rows
-  const alarmTableRows = useMemo(() => {
-    const machineRows = activeMachine.alarms.map((a) => ({
-      time: a.timeShort,
-      machine: activeMachine.id,
-      alarm: a.title,
-      status: a.severity === "INFO" ? ("Cleared" as const) : ("Active" as const),
-      fullTimestamp: a.timestamp,
-      alarmNumber: a.alarmNumber,
-      description: a.description,
-    }));
-
-    const fleetRows = FLEET_MACHINES_10.flatMap((m) =>
-      m.alarms.map((a) => ({
-        time: a.timeShort,
-        machine: m.id,
-        alarm: a.title,
-        status:
-          a.severity === "INFO" ? ("Cleared" as const) : ("Active" as const),
-        fullTimestamp: a.timestamp,
-        alarmNumber: a.alarmNumber,
-        description: a.description,
-      }))
-    );
-
-    return machineRows.length > 0 ? machineRows : fleetRows;
-  }, [activeMachine]);
-
-  const allFleetAlarms = useMemo(
-    () =>
-      FLEET_MACHINES_10.flatMap((m) =>
-        m.alarms.map((a) => ({
-          time: a.timeShort,
-          machine: m.id,
-          deviceName: m.deviceName,
-          alarm: a.title,
-          status:
-            a.severity === "INFO" ? ("Cleared" as const) : ("Active" as const),
-          fullTimestamp: a.timestamp,
-          alarmNumber: a.alarmNumber,
-          description: a.description,
-        }))
-      ),
-    []
-  );
-
   return (
     <div className="w-full space-y-2">
+      {errorMsg && (
+        <div className="p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-400 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span style={{ fontSize: fonts.xs }} className="font-semibold">
+              {errorMsg}
+            </span>
+          </div>
+          <button
+            onClick={() => fetchSingleMachine(activeMachine.sl_no)}
+            style={{ fontSize: fonts.xs }}
+            className="px-3 py-1 rounded-lg bg-rose-500/20 font-bold hover:bg-rose-500/30 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {!activeMachine.jsonFound && (
+        <div
+          style={{ fontSize: fonts.xs }}
+          className="px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 font-semibold"
+        >
+          JSON file{" "}
+          <span className="font-mono">{activeMachine.sl_no}.json</span> not
+          found in OnlineJson folder. Showing offline defaults.
+        </div>
+      )}
+
       {/* =====================================================================
           ROW 1: COMPACT HEADER WITH SEARCH & MACHINE SELECTOR ON RIGHT CORNER
       ===================================================================== */}
@@ -197,7 +412,7 @@ export default function MachineWiseInspectorPage() {
         }}
         className="border rounded-2xl px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2.5">
             <h1
               style={{ fontSize: fonts.xl, color: colors.textPrimary }}
@@ -217,15 +432,16 @@ export default function MachineWiseInspectorPage() {
           </div>
           <span
             style={{ fontSize: fonts.xs, color: colors.textMuted }}
-            className="hidden sm:inline"
+            className="hidden sm:inline font-mono"
           >
-            • {activeMachine.model} ({activeMachine.bay})
+            • SL #{activeMachine.sl_no} ({activeMachine.displayName})
+            {lastSynced ? ` • Synced: ${lastSynced}` : ""}
           </span>
         </div>
 
-        {/* Right Corner: Search Input + Select Machine Dropdown */}
+        {/* Right Corner: Search Input + Select Machine Dropdown + Sync */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="relative w-full sm:w-56">
+          <div className="relative w-full sm:w-52">
             <Search
               style={{ color: colors.textMuted }}
               className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2"
@@ -245,10 +461,10 @@ export default function MachineWiseInspectorPage() {
             />
           </div>
 
-          <div className="relative w-full sm:w-56">
+          <div className="relative w-full sm:w-64">
             <select
-              value={activeMachine.id}
-              onChange={(e) => setSelectedId(e.target.value)}
+              value={activeMachine.sl_no}
+              onChange={(e) => setSelectedSlNo(Number(e.target.value))}
               style={{
                 backgroundColor: colors.bgPrimary,
                 borderColor: colors.border,
@@ -258,11 +474,13 @@ export default function MachineWiseInspectorPage() {
               className="w-full appearance-none pl-3.5 pr-9 py-2 rounded-xl border font-bold outline-none cursor-pointer focus:ring-2 focus:ring-cyan-500/40"
             >
               {filteredMachines.length === 0 ? (
-                <option value={activeMachine.id}>No matching machines</option>
+                <option value={activeMachine.sl_no}>
+                  No matching machines
+                </option>
               ) : (
                 filteredMachines.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id} – {m.deviceName} ({m.status})
+                  <option key={m.sl_no} value={m.sl_no}>
+                    {m.id} (#{m.sl_no}) – {m.deviceName} ({m.status})
                   </option>
                 ))
               )}
@@ -272,6 +490,24 @@ export default function MachineWiseInspectorPage() {
               className="h-4 w-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
             />
           </div>
+
+          <button
+            onClick={() => fetchSingleMachine(activeMachine.sl_no)}
+            disabled={isRefreshing}
+            style={{
+              backgroundColor: colors.bgPrimary,
+              borderColor: colors.border,
+              color: colors.textPrimary,
+              fontSize: fonts.xs,
+            }}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border font-bold hover:opacity-80 cursor-pointer disabled:opacity-50"
+            title="Refresh Machine Data"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+            />
+            <span>Sync</span>
+          </button>
         </div>
       </div>
 
@@ -347,7 +583,7 @@ export default function MachineWiseInspectorPage() {
             {activeMachine.accumulatedTimeHrs.toFixed(1)} hrs
           </p>
           <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            Accumulated Lifetime
+            Accumulated Spindle
           </p>
         </div>
 
@@ -371,7 +607,7 @@ export default function MachineWiseInspectorPage() {
             {activeMachine.machineRunTimeHrs.toFixed(1)} hrs
           </p>
           <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            Current Shift Runtime
+            M30 Parts: {activeMachine.m30Counter}
           </p>
         </div>
 
@@ -429,7 +665,7 @@ export default function MachineWiseInspectorPage() {
             {activeMachine.todayTotalAlarms}
           </p>
           <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            Logged Since 00:00
+            Condition: {activeMachine.machineCondition}
           </p>
         </div>
       </div>
@@ -520,7 +756,7 @@ export default function MachineWiseInspectorPage() {
                   fontSize="10"
                   fontWeight="600"
                 >
-                  {activeMachine.maxSpindleSpeed.toLocaleString()} RPM
+                  {maxSpindle.toLocaleString()} RPM
                 </text>
               </svg>
 
@@ -551,7 +787,7 @@ export default function MachineWiseInspectorPage() {
           </div>
         </div>
 
-        {/* Column 2 (4 cols): Servo Axis Load & Override Diagram (Horizontal Bars) */}
+        {/* Column 2 (4 cols): Servo Axis Load & Override Diagram */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
           className="xl:col-span-4 border rounded-2xl p-5 flex flex-col justify-between"
@@ -663,7 +899,7 @@ export default function MachineWiseInspectorPage() {
             </div>
           </div>
 
-          {/* Bottom Half: XYZ Axis Position Details (Replaces Area Chart) */}
+          {/* Bottom Half: XYZ Axis Position Details */}
           <div
             style={{ borderColor: colors.border }}
             className="pt-3.5 border-t space-y-2.5"
@@ -689,7 +925,7 @@ export default function MachineWiseInspectorPage() {
               </span>
             </div>
 
-           <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-3 gap-2.5">
               {axisPositions.map((pos) => (
                 <div
                   key={pos.axis}
@@ -743,14 +979,24 @@ export default function MachineWiseInspectorPage() {
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
           className="xl:col-span-6 border rounded-2xl p-5 flex flex-col justify-between"
         >
-          <div className="flex items-center gap-2 mb-4">
-            <Box style={{ color: colors.accent }} className="h-5 w-5" />
-            <h2
-              style={{ fontSize: fonts.base, color: colors.textPrimary }}
-              className="font-bold"
-            >
-              Machine Overview
-            </h2>
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <Box style={{ color: colors.accent }} className="h-5 w-5" />
+              <h2
+                style={{ fontSize: fonts.base, color: colors.textPrimary }}
+                className="font-bold"
+              >
+                Machine Overview
+              </h2>
+            </div>
+            {activeMachine.extractedAt && (
+              <span
+                style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                className="font-mono"
+              >
+                Extracted: {activeMachine.extractedAt}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-6">
@@ -835,79 +1081,102 @@ export default function MachineWiseInspectorPage() {
                   style={{ fontSize: fonts.base, color: colors.textPrimary }}
                   className="font-bold"
                 >
-                  Active Alarms
+                  {activeMachine.alarms.length > 0
+                    ? `${activeMachine.id} Active Alarms`
+                    : "Shop-Floor Active Alarms"}
                 </h2>
               </div>
 
               <button
                 onClick={() => setIsAlarmsModalOpen(true)}
                 style={{ fontSize: fonts.xs, color: colors.accent }}
-                className="inline-flex items-center gap-1 font-bold hover:opacity-80 transition"
+                className="inline-flex items-center gap-1 font-bold hover:opacity-80 transition cursor-pointer"
               >
                 <span>View All</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr
-                    style={{ borderColor: colors.border }}
-                    className="border-b"
-                  >
-                    {["Time", "Machine", "Alarm", "Status"].map((col) => (
-                      <th
-                        key={col}
-                        style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                        className="pb-2.5 font-semibold"
-                      >
-                        {col}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {alarmTableRows.slice(0, 4).map((row, idx) => (
+            {alarmTableRows.length === 0 ? (
+              <div
+                style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                className="py-8 text-center"
+              >
+                No active alarms reported.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
                     <tr
-                      key={`${row.machine}-${row.alarmNumber}-${idx}`}
                       style={{ borderColor: colors.border }}
-                      className="border-b last:border-none"
+                      className="border-b"
                     >
-                      <td
-                        style={{ fontSize: fonts.xs, color: colors.textPrimary }}
-                        className="py-3 font-medium whitespace-nowrap"
-                      >
-                        {row.time}
-                      </td>
-                      <td
-                        style={{ fontSize: fonts.xs, color: colors.textPrimary }}
-                        className="py-3 font-extrabold"
-                      >
-                        {row.machine}
-                      </td>
-                      <td
-                        style={{ fontSize: fonts.xs, color: colors.textPrimary }}
-                        className="py-3 font-medium"
-                      >
-                        {row.alarm}
-                      </td>
-                      <td style={{ fontSize: fonts.xs }} className="py-3">
-                        <span
-                          className={`px-3 py-0.5 rounded-full font-bold text-white ${
-                            row.status === "Active"
-                              ? "bg-rose-600"
-                              : "bg-emerald-600"
-                          }`}
+                      {["Time", "Machine", "Alarm", "Status"].map((col) => (
+                        <th
+                          key={col}
+                          style={{
+                            fontSize: fonts.xs,
+                            color: colors.textMuted,
+                          }}
+                          className="pb-2.5 font-semibold"
                         >
-                          {row.status}
-                        </span>
-                      </td>
+                          {col}
+                        </th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {alarmTableRows.slice(0, 4).map((row, idx) => (
+                      <tr
+                        key={`${row.machine}-${row.alarmNumber}-${idx}`}
+                        style={{ borderColor: colors.border }}
+                        className="border-b last:border-none"
+                      >
+                        <td
+                          style={{
+                            fontSize: fonts.xs,
+                            color: colors.textPrimary,
+                          }}
+                          className="py-3 font-medium whitespace-nowrap"
+                        >
+                          {row.time}
+                        </td>
+                        <td
+                          style={{
+                            fontSize: fonts.xs,
+                            color: colors.textPrimary,
+                          }}
+                          className="py-3 font-extrabold"
+                        >
+                          {row.machine}
+                        </td>
+                        <td
+                          style={{
+                            fontSize: fonts.xs,
+                            color: colors.textPrimary,
+                          }}
+                          className="py-3 font-medium"
+                        >
+                          {row.alarm}
+                        </td>
+                        <td style={{ fontSize: fonts.xs }} className="py-3">
+                          <span
+                            className={`px-3 py-0.5 rounded-full font-bold text-white ${
+                              row.status === "Active"
+                                ? "bg-rose-600"
+                                : "bg-emerald-600"
+                            }`}
+                          >
+                            {row.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -938,7 +1207,7 @@ export default function MachineWiseInspectorPage() {
                     Complete Fleet Alarms & Diagnostics
                   </h2>
                   <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-                    All active and cleared MTConnect alarms across the shop floor
+                    All active MTConnect alarms across the shop floor
                   </p>
                 </div>
               </div>
@@ -951,7 +1220,7 @@ export default function MachineWiseInspectorPage() {
                   color: colors.textPrimary,
                   fontSize: fonts.sm,
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border font-bold hover:opacity-80"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border font-bold hover:opacity-80 cursor-pointer"
               >
                 <X className="h-4 w-4" />
                 <span>Close Dialog</span>
@@ -975,6 +1244,7 @@ export default function MachineWiseInspectorPage() {
                       {[
                         "Timestamp",
                         "Machine",
+                        "SL_NO",
                         "Alarm #",
                         "Alarm Title",
                         "Diagnostic Details",
@@ -1014,6 +1284,15 @@ export default function MachineWiseInspectorPage() {
                           className="p-4 font-extrabold whitespace-nowrap"
                         >
                           {item.machine} ({item.deviceName})
+                        </td>
+                        <td
+                          style={{
+                            fontSize: fonts.xs,
+                            color: colors.textSecondary,
+                          }}
+                          className="p-4 font-mono"
+                        >
+                          {item.sl_no}
                         </td>
                         <td
                           style={{

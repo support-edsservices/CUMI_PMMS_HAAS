@@ -123,19 +123,29 @@ const COLOR_THEMES: Record<ThemeMode, ThemeColors> = {
   },
 };
 
+const STORAGE_MODE_KEY = "axium-theme-mode";
+const STORAGE_SCALE_KEY = "axium-font-scale";
+
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>("dark");
   const [fontScale, setFontScaleState] = useState<FontScale>("default");
 
+  // 1. Read saved preferences from localStorage on client mount
   useEffect(() => {
-    const savedMode = localStorage.getItem("axium-theme-mode") as ThemeMode | null;
-    const savedScale = localStorage.getItem("axium-font-scale") as FontScale | null;
-    if (savedMode === "dark" || savedMode === "light") setModeState(savedMode);
-    if (savedScale && FONT_SCALE_MAP[savedScale]) setFontScaleState(savedScale);
+    const savedMode = localStorage.getItem(STORAGE_MODE_KEY) as ThemeMode | null;
+    const savedScale = localStorage.getItem(STORAGE_SCALE_KEY) as FontScale | null;
+
+    if (savedMode === "dark" || savedMode === "light") {
+      setModeState(savedMode);
+    }
+    if (savedScale && FONT_SCALE_MAP[savedScale]) {
+      setFontScaleState(savedScale);
+    }
   }, []);
 
+  // 2. Sync <html> dark class whenever mode changes (do NOT overwrite localStorage here)
   useEffect(() => {
     const root = document.documentElement;
     if (mode === "dark") {
@@ -143,15 +153,25 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } else {
       root.classList.remove("dark");
     }
-    localStorage.setItem("axium-theme-mode", mode);
   }, [mode]);
 
-  const setMode = (newMode: ThemeMode) => setModeState(newMode);
-  const toggleMode = () => setModeState((prev) => (prev === "dark" ? "light" : "dark"));
+  // 3. Persist directly to localStorage when user changes theme
+  const setMode = (newMode: ThemeMode) => {
+    setModeState(newMode);
+    localStorage.setItem(STORAGE_MODE_KEY, newMode);
+  };
+
+  const toggleMode = () => {
+    setModeState((prev) => {
+      const next: ThemeMode = prev === "dark" ? "light" : "dark";
+      localStorage.setItem(STORAGE_MODE_KEY, next);
+      return next;
+    });
+  };
 
   const setFontScale = (scale: FontScale) => {
     setFontScaleState(scale);
-    localStorage.setItem("axium-font-scale", scale);
+    localStorage.setItem(STORAGE_SCALE_KEY, scale);
   };
 
   const value: ThemeContextType = {
