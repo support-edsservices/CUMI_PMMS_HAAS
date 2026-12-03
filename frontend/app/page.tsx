@@ -246,22 +246,10 @@ export default function FirstPageCommandDashboard() {
       color: "#00e676",
     };
 
-  const selectedMachineAlarms = selectedMachine
-    ? selectedMachine.alarms.map((a) => ({
-        ...a,
-        machineId: selectedMachine.id,
-        sl_no: selectedMachine.sl_no,
-      }))
-    : [];
-
-  const fleetFallbackAlerts = machines.flatMap((m) =>
+  // All active alarms across every machine (independent of the selected machine)
+  const allActiveAlarms = machines.flatMap((m) =>
     m.alarms.map((a) => ({ ...a, machineId: m.id, sl_no: m.sl_no }))
   );
-
-  const displayedAlerts =
-    selectedMachineAlarms.length > 0
-      ? selectedMachineAlarms
-      : fleetFallbackAlerts;
 
   // Bright, high-contrast status palette matching Image 2
   const getStatusBannerStyle = (status: MachineRunState) => {
@@ -343,10 +331,10 @@ export default function FirstPageCommandDashboard() {
           background: st.cardBg,
           borderColor: st.border,
         }}
-        className="rounded-xl border p-3.5 text-center transition-all hover:scale-[1.015] flex flex-col justify-between cursor-pointer focus:outline-none"
+        className="rounded-xl border p-2 text-center transition-all hover:scale-[1.015] flex flex-col justify-between cursor-pointer focus:outline-none"
       >
         {/* Top Header: Machine Name + Controller Mode */}
-        <div className="w-full mb-2">
+        <div className="w-full mb-1">
           <div className="flex items-center justify-center gap-1.5">
             <span
               style={{ fontSize: fonts.base, color: colors.textPrimary }}
@@ -356,15 +344,15 @@ export default function FirstPageCommandDashboard() {
             </span>
           </div>
           <p
-            style={{ fontSize: "11px", color: colors.textMuted }}
-            className="font-mono uppercase tracking-wider mt-0.5 truncate"
+            style={{ fontSize: "13px", color: colors.textMuted }}
+            className="font-mono uppercase mt-0.1 truncate"
           >
             {machine.id} • {machine.controllerMode}
           </p>
         </div>
 
         {/* Center Machine Image */}
-        <div className="w-full flex justify-center my-1.5">
+        <div className="w-full flex justify-center my-1">
           <img
             src="/machine-status.png"
             alt={machine.displayName || machine.id}
@@ -380,7 +368,7 @@ export default function FirstPageCommandDashboard() {
             boxShadow: st.bannerShadow,
             fontSize: fonts.sm,
           }}
-          className="w-full py-1 px-3 rounded-lg font-extrabold flex items-center justify-center gap-2 my-2"
+          className="w-full py-1 px-3 rounded-lg font-extrabold flex items-center justify-center gap-2 my-1"
         >
           {st.icon}
           <span>{machine.status}</span>
@@ -389,33 +377,33 @@ export default function FirstPageCommandDashboard() {
         {/* Bottom Target (Today Total Hours) vs Actual (Running Hours) */}
         <div
           style={{ borderColor: colors.border }}
-          className="w-full pt-2 border-t grid grid-cols-2 gap-2 text-center"
+          className="w-full  border-t grid grid-cols-1 gap-1 text-center"
         >
-          <div className="flex justify-center items-center gap-1">
+          <div className="flex justify-center items-center gap-2">
             <p
-              style={{ fontSize: "11px", color: colors.textMuted }}
+              style={{ fontSize: "15px", color: colors.textMuted }}
               className="font-medium"
             >
-              Target
+              Target : 
             </p>
             <p
               style={{ fontSize: fonts.base, color: colors.textPrimary }}
-              className="font-extrabold leading-tight mt-0.5"
+              className=" leading-tight"
             >
               {targetHrs}h
             </p>
           </div>
 
-          <div className="flex justify-center items-center gap-1">
+          <div className="flex justify-center items-center gap-2">
             <p
-              style={{ fontSize: "11px", color: colors.textMuted }}
+              style={{ fontSize: "15px", color: colors.textMuted }}
               className="font-medium"
             >
-              Actual
+              Actual :
             </p>
             <p
               style={{ fontSize: fonts.base, color: colors.textPrimary }}
-              className="font-extrabold leading-tight mt-0.5"
+              className="leading-tight"
             >
               {actualHrs}h
             </p>
@@ -437,7 +425,7 @@ export default function FirstPageCommandDashboard() {
   }
 
   return (
-    <div className="w-full h-[calc(100vh-5rem)] flex flex-col gap-3 overflow-hidden">
+    <div className="w-full h-[calc(100vh-5rem)] flex flex-col gap-2 overflow-hidden">
       {errorMsg && (
         <div className="p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-400 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
@@ -459,7 +447,7 @@ export default function FirstPageCommandDashboard() {
       {/* =====================================================================
           ROW 1: COMPACT HEADER KPI STRIP (4 Status Cards + Percentage Donut)
       ===================================================================== */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 w-full shrink-0">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 w-full shrink-0">
         {/* Left 8 Columns: 4 Compact Gradient KPI Cards */}
         <div
           style={{
@@ -751,25 +739,25 @@ export default function FirstPageCommandDashboard() {
       {/* =====================================================================
           ROW 2 & ROW 3 COMBINED LAYOUT:
           - Left 9 Cols: Machine Overview (Card Grid OR Table Mode)
-          - Right 3 Cols: Active Alarms (Fixed in same right column position)
+          - Right 3 Cols: Active Alarms (all machines, independent of selection)
       ===================================================================== */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 w-full flex-1 min-h-0">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 w-full flex-1 min-h-0">
         {/* Left 9 Columns: Machine Overview */}
         <section
           style={{
             backgroundColor: colors.bgCard,
             borderColor: colors.border,
           }}
-          className="xl:col-span-9 border rounded-2xl p-5 flex flex-col min-h-0 overflow-hidden"
+          className="xl:col-span-9 border rounded-2xl px-4 py-3 flex flex-col min-h-0 overflow-hidden"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4 shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-2 shrink-0">
             <div className="flex items-center gap-2.5">
               <Monitor style={{ color: colors.accent }} className="h-5 w-5" />
               <h2
                 style={{ fontSize: fonts.lg, color: colors.textPrimary }}
                 className="font-bold"
               >
-                Machine Overview ({machines.length})
+                Machine Overview
               </h2>
             </div>
 
@@ -812,7 +800,7 @@ export default function FirstPageCommandDashboard() {
                 </button>
               </div>
 
-              <button
+              {/* <button
                 onClick={fetchLiveDashboard}
                 disabled={isRefreshing}
                 style={{ fontSize: fonts.xs, color: colors.textSecondary }}
@@ -823,16 +811,16 @@ export default function FirstPageCommandDashboard() {
                   className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
                 />
                 <span>Sync</span>
-              </button>
+              </button> */}
 
-              <button
+              {/* <button
                 onClick={() => setIsAllMachinesModalOpen(true)}
                 style={{ fontSize: fonts.sm, color: colors.accent }}
                 className="inline-flex items-center gap-1.5 font-semibold hover:opacity-80 transition cursor-pointer"
               >
                 <span>View All</span>
                 <ArrowRight className="h-4 w-4" />
-              </button>
+              </button> */}
             </div>
           </div>
 
@@ -846,7 +834,7 @@ export default function FirstPageCommandDashboard() {
             </div>
           ) : viewMode === "card" ? (
             <div className="flex-1 overflow-y-auto pr-1">
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 w-full">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 w-full">
                 {machines.map((machine) => renderMachineCard(machine))}
               </div>
             </div>
@@ -1026,7 +1014,7 @@ export default function FirstPageCommandDashboard() {
           )}
         </section>
 
-        {/* Right 3 Columns: Active Alarms */}
+        {/* Right 3 Columns: Active Alarms (ALL machines) */}
         <aside
           style={{
             backgroundColor: colors.bgCard,
@@ -1042,9 +1030,7 @@ export default function FirstPageCommandDashboard() {
                   style={{ fontSize: fonts.lg, color: colors.textPrimary }}
                   className="font-bold"
                 >
-                  {selectedMachineAlarms.length > 0 && selectedMachine
-                    ? `${selectedMachine.id} Active Alarms`
-                    : "Active Alarms"}
+                  Active Alarms ({allActiveAlarms.length})
                 </h2>
               </div>
 
@@ -1058,7 +1044,7 @@ export default function FirstPageCommandDashboard() {
               </button>
             </div>
 
-            {displayedAlerts.length === 0 ? (
+            {allActiveAlarms.length === 0 ? (
               <div
                 style={{ fontSize: fonts.xs, color: colors.textMuted }}
                 className="py-8 text-center"
@@ -1067,7 +1053,7 @@ export default function FirstPageCommandDashboard() {
               </div>
             ) : (
               <div className="space-y-3 overflow-y-auto pr-1 flex-1">
-                {displayedAlerts.map((alert, idx) => (
+                {allActiveAlarms.map((alert, idx) => (
                   <div
                     key={`${alert.sl_no}-${alert.alarmNumber}-${idx}`}
                     style={{ borderColor: colors.border }}
@@ -1129,7 +1115,7 @@ export default function FirstPageCommandDashboard() {
             className="mt-4 w-full py-2.5 rounded-xl border font-semibold flex items-center justify-center gap-1.5 hover:opacity-85 transition cursor-pointer shrink-0"
           >
             <Maximize2 className="h-3.5 w-3.5" />
-            <span>Open Full Alarm Details ({fleetFallbackAlerts.length})</span>
+            <span>Open Full Alarm Details ({allActiveAlarms.length})</span>
           </button>
         </aside>
       </div>
@@ -1414,24 +1400,18 @@ export default function FirstPageCommandDashboard() {
           >
             <div
               style={{ borderColor: colors.border }}
-              className="px-6 py-4 border-b flex items-center justify-between shrink-0"
+              className="px-4 py-2 border-b flex items-center justify-between shrink-0"
             >
               <div className="flex items-center gap-3">
                 <ShieldAlert className="h-6 w-6 text-rose-500" />
                 <div>
                   <h2
-                    style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+                    style={{ fontSize: fonts["xl"], color: colors.textPrimary }}
                     className="font-bold"
                   >
                     Complete Machine Alarms & Fault Diagnostics
                   </h2>
-                  <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-                    Selected Machine:{" "}
-                    <strong style={{ color: colors.accent }}>
-                      {selectedMachine.id} (SL: {selectedMachine.sl_no} •{" "}
-                      {selectedMachine.deviceName})
-                    </strong>
-                  </p>
+                  
                 </div>
               </div>
 
@@ -1450,85 +1430,14 @@ export default function FirstPageCommandDashboard() {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-8">
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            
               <div className="space-y-3">
                 <h3
                   style={{ fontSize: fonts.lg, color: colors.textPrimary }}
                   className="font-bold"
                 >
-                  {selectedMachine.id} ({selectedMachine.deviceName}) — Active
-                  Alarms ({selectedMachine.alarms.length})
-                </h3>
-
-                {selectedMachine.alarms.length === 0 ? (
-                  <div
-                    style={{ fontSize: fonts.sm }}
-                    className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 font-semibold flex items-center gap-2"
-                  >
-                    <CheckCircle2 className="h-5 w-5" />
-                    No active alarms reported on {selectedMachine.id}.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {selectedMachine.alarms.map((alarm, i) => (
-                      <div
-                        key={i}
-                        style={{
-                          backgroundColor: colors.bgPrimary,
-                          borderColor:
-                            alarm.severity === "CRITICAL"
-                              ? "#ff2e2e"
-                              : alarm.severity === "WARNING"
-                              ? "#ffca28"
-                              : "#5b8def",
-                        }}
-                        className="p-5 rounded-xl border-l-4 border space-y-2"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span
-                            style={{ fontSize: fonts.xs }}
-                            className="px-2.5 py-0.5 rounded font-mono font-bold bg-rose-500/15 text-rose-500"
-                          >
-                            Alarm #{alarm.alarmNumber}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: fonts.xs,
-                              color: colors.textMuted,
-                            }}
-                          >
-                            {alarm.timestamp}
-                          </span>
-                        </div>
-                        <p
-                          style={{
-                            fontSize: fonts.base,
-                            color: colors.textPrimary,
-                          }}
-                          className="font-bold"
-                        >
-                          {alarm.title}
-                        </p>
-                        <p
-                          style={{
-                            fontSize: fonts.sm,
-                            color: colors.textSecondary,
-                          }}
-                        >
-                          {alarm.description}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-3">
-                <h3
-                  style={{ fontSize: fonts.lg, color: colors.textPrimary }}
-                  className="font-bold"
-                >
-                  All Shop-Floor Active Alarms ({fleetFallbackAlerts.length})
+                  All Active Alarms ({allActiveAlarms.length})
                 </h3>
 
                 <div
@@ -1546,9 +1455,7 @@ export default function FirstPageCommandDashboard() {
                       >
                         {[
                           "Machine ID",
-                          "SL_NO",
-                          "Alarm #",
-                          "Severity",
+                          "Alarm Number",
                           "Title",
                           "Timestamp",
                         ].map((col) => (
@@ -1558,7 +1465,7 @@ export default function FirstPageCommandDashboard() {
                               fontSize: fonts.xs,
                               color: colors.textMuted,
                             }}
-                            className="p-4 uppercase font-bold"
+                            className="p-4 font-bold"
                           >
                             {col}
                           </th>
@@ -1566,7 +1473,7 @@ export default function FirstPageCommandDashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {fleetFallbackAlerts.map((item, idx) => (
+                      {allActiveAlarms.map((item, idx) => (
                         <tr
                           key={idx}
                           style={{ borderColor: colors.border }}
@@ -1581,15 +1488,7 @@ export default function FirstPageCommandDashboard() {
                           >
                             {item.machineId}
                           </td>
-                          <td
-                            style={{
-                              fontSize: fonts.xs,
-                              color: colors.textSecondary,
-                            }}
-                            className="p-4 font-mono"
-                          >
-                            {item.sl_no}
-                          </td>
+                          
                           <td
                             style={{
                               fontSize: fonts.xs,
@@ -1598,19 +1497,6 @@ export default function FirstPageCommandDashboard() {
                             className="p-4 font-mono font-bold"
                           >
                             #{item.alarmNumber}
-                          </td>
-                          <td style={{ fontSize: fonts.xs }} className="p-4">
-                            <span
-                              className={`px-2.5 py-1 rounded-full font-bold ${
-                                item.severity === "CRITICAL"
-                                  ? "bg-rose-500/15 text-rose-500"
-                                  : item.severity === "WARNING"
-                                  ? "bg-amber-500/15 text-amber-400"
-                                  : "bg-sky-500/15 text-sky-400"
-                              }`}
-                            >
-                              {item.severity}
-                            </span>
                           </td>
                           <td
                             style={{
