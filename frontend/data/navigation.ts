@@ -52,6 +52,14 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
     
   },
   {
+    id: "timeline",
+    label: "Machine Timeline",
+    href: "/timeline",
+    icon: Activity,
+    badge: "",
+    
+  },
+  {
     id: "active-alarms",
     label: "Active Alarms",
     href: "/alerts",

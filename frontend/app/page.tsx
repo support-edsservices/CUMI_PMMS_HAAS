@@ -211,11 +211,10 @@ export default function FirstPageCommandDashboard() {
       : []),
   ].filter((item) => item.value > 0);
 
-  // Runtime Summary Chart Data
+  // Runtime Summary Chart Data (Machine Run Time only)
   const runtimeChartData = machines.map((m) => ({
     name: m.id,
     machineRunTime: m.machineRunTimeHrs,
-    accumulatedTime: m.accumulatedTimeHrs,
   }));
 
   // Alarms to display in the bottom-right card
@@ -696,7 +695,6 @@ export default function FirstPageCommandDashboard() {
             >
               Machine Overview ({machines.length})
             </h2>
-            
           </div>
 
           <div className="flex items-center gap-3">
@@ -906,7 +904,7 @@ export default function FirstPageCommandDashboard() {
             </div>
           </div>
 
-          {/* Center 4 Cols: Runtime Summary Bar Chart */}
+          {/* Center 4 Cols: Runtime Summary Bar Chart (Machine Run Time only) */}
           <div
             style={{
               backgroundColor: colors.bgCard,
@@ -938,18 +936,12 @@ export default function FirstPageCommandDashboard() {
                     Machine Run Time
                   </span>
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
-                  <span style={{ color: colors.textSecondary }}>
-                    Spindle Time
-                  </span>
-                </span>
               </div>
             </div>
 
             <div className="h-44 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={runtimeChartData} barGap={2}>
+                <BarChart data={runtimeChartData}>
                   <CartesianGrid
                     strokeDasharray="3 3"
                     stroke={colors.chartGrid}
@@ -978,12 +970,6 @@ export default function FirstPageCommandDashboard() {
                     dataKey="machineRunTime"
                     name="Machine Run Time (h)"
                     fill="#10b981"
-                    radius={[3, 3, 0, 0]}
-                  />
-                  <Bar
-                    dataKey="accumulatedTime"
-                    name="Spindle Time (h)"
-                    fill="#0ea5e9"
                     radius={[3, 3, 0, 0]}
                   />
                 </BarChart>
