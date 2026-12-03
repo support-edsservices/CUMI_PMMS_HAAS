@@ -59,7 +59,7 @@
         "MacroDispl2": "0",
         "MacroDispl1": "0",
         "Mode": "AUTOMATIC",
-        "RunStatus": "STOPPED",
+        "RunStatus": "RUNNING",
         "Program": "O00000.nc",
         "MachineCondition": "Fault",
         "DHMT_Codes": "00,00,00,00",

@@ -162,6 +162,7 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
             "xAxisPos": 0.0,
             "yAxisPos": 0.0,
             "zAxisPos": 0.0,
+            "targetHoursToday": 24.0,
             "machineRunTimeHrs": 0.0,
             "accumulatedTimeHrs": 0.0,
             "m30Counter": 0,
@@ -185,6 +186,7 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
 
     run_time_sec = _safe_float(values.get("MachineRunTime"), 0.0)
     spindle_time_sec = _safe_float(values.get("SpindleTime"), 0.0)
+    target_hours_today = _safe_float(values.get("TargetHours"), 24.0)
 
     dbg(
         f"Raw: SpindleSpeed={values.get('SpindleSpeed')!r} "
@@ -219,6 +221,7 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
         "xAxisPos": round(_safe_float(values.get("X_Axis_Actual_Position"), 0.0), 4),
         "yAxisPos": round(_safe_float(values.get("Y_Axis_Actual_Position"), 0.0), 4),
         "zAxisPos": round(_safe_float(values.get("Z_Axis_Actual_Position"), 0.0), 4),
+        "targetHoursToday": round(target_hours_today, 2),
         "machineRunTimeHrs": round(run_time_sec / 3600.0, 2),
         "accumulatedTimeHrs": round(spindle_time_sec / 3600.0, 2),
         "m30Counter": _safe_int(values.get("M30Counter1"), 0),
@@ -228,8 +231,8 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
     }
     dbg(
         f"FINAL: status={payload['status']} spindleSpeed={payload['spindleSpeed']} "
-        f"runHrs={payload['machineRunTimeHrs']} spindleHrs={payload['accumulatedTimeHrs']} "
-        f"alarms={len(payload['alarms'])}"
+        f"targetHrs={payload['targetHoursToday']} runHrs={payload['machineRunTimeHrs']} "
+        f"spindleHrs={payload['accumulatedTimeHrs']} alarms={len(payload['alarms'])}"
     )
     return payload
 
