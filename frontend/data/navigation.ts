@@ -6,8 +6,16 @@ import {
   Gauge,
   Clock,
   Layers,
+  GanttChart,
+  FileBarChart2,
+  CalendarDays,
+  CalendarRange,
+  BellRing,
+  BarChart3,
+  History,
+  Settings,
+  Database,
   LucideIcon,
-  
 } from "lucide-react";
 
 export interface SubNavItem {
@@ -39,38 +47,35 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
     id: "all-telemetry",
     label: "All Machines Overview",
     href: "/machines",
-    icon: Layers,
+    icon: Cpu,
     badge: "",
-    
   },
   {
     id: "Utilization",
     label: "All Machines Utilization",
     href: "/utilization",
-    icon: Activity,
+    icon: Gauge,
     badge: "",
-    
   },
   {
     id: "timeline",
     label: "Machine Timeline",
     href: "/timeline",
-    icon: Activity,
+    icon: GanttChart,
     badge: "",
-    
   },
   {
     id: "active-alarms",
     label: "Active Alarms",
     href: "/alerts",
-    icon: ShieldAlert,
+    icon: BellRing,
     badge: "",
   },
   // {
   //   id: "telemetry-detail",
   //   label: "Cycle & Axis Inspector",
   //   href: "/telemetry",
-  //   icon: Cpu,
+  //   icon: Activity,
   //   children: [
   //     {
   //       id: "cycle-timers",
@@ -84,19 +89,19 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
     id: "reports",
     label: "Reports",
     href: "/reports/daily",
-    icon: Cpu,
+    icon: FileBarChart2,
     children: [
       {
         id: "daily",
         label: "Daily",
         href: "/reports/daily",
-        icon: Clock,
+        icon: CalendarDays,
       },
       {
         id: "Monthly",
         label: "Monthly",
         href: "/reports/monthly",
-        icon: Clock,
+        icon: CalendarRange,
       },
     ],
   },
@@ -110,33 +115,28 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
         id: "Trends",
         label: "Alarm Dashboard",
         href: "/alarm-report/alarmDetailsGraph",
-        icon: Layers,
+        icon: BarChart3,
       },
       {
         id: "History",
         label: "Alarm History",
         href: "/alarm-report/alarm",
-        icon: ShieldAlert,
+        icon: History,
       },
-      
-      
     ],
   },
-  
   {
     id: "Configurations",
     label: "Configurations",
     href: "/configurations/machinemaster",
-    icon: Cpu,
+    icon: Settings,
     children: [
       {
         id: "MasterEntry",
         label: "Master Entry",
         href: "/configurations/machinemaster",
-        icon: Clock,
+        icon: Database,
       },
-      
     ],
   },
-  
 ];

@@ -14,7 +14,6 @@ import {
   Bell,
   ArrowRight,
   X,
-  ChevronDown,
   Crosshair,
   RefreshCw,
   AlertTriangle,
@@ -75,6 +74,13 @@ export interface InspectorMachine {
 
 const POLL_INTERVAL_MS = 15000;
 
+const STATUS_DOT: Record<string, string> = {
+  Running: "#10b981",
+  Stopped: "#ef4444",
+  Idle: "#0ea5e9",
+  Maintenance: "#f59e0b",
+};
+
 export default function MachineWiseInspectorPage() {
   const { fonts, colors, mode } = useTheme();
   const { accessToken } = useAuth();
@@ -85,6 +91,8 @@ export default function MachineWiseInspectorPage() {
     useState<InspectorMachine | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
   const [isAlarmsModalOpen, setIsAlarmsModalOpen] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -93,6 +101,21 @@ export default function MachineWiseInspectorPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const isFirstLoad = useRef(true);
+
+  // Close the search dropdown when clicking outside it
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (
+        searchWrapRef.current &&
+        !searchWrapRef.current.contains(e.target as Node)
+      ) {
+        setIsSearchOpen(false);
+        setSearchQuery("");
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, []);
 
   const authHeaders = useCallback((): HeadersInit => {
     const token =
@@ -216,19 +239,13 @@ export default function MachineWiseInspectorPage() {
 
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
-    const q = value.trim().toLowerCase();
-    if (!q) return;
+    setIsSearchOpen(true);
+  };
 
-    const firstMatch = machines.find(
-      (m) =>
-        m.id.toLowerCase().includes(q) ||
-        (m.displayName || "").toLowerCase().includes(q) ||
-        (m.machineName || "").toLowerCase().includes(q) ||
-        String(m.sl_no).includes(q)
-    );
-    if (firstMatch && firstMatch.sl_no !== selectedSlNo) {
-      setSelectedSlNo(firstMatch.sl_no);
-    }
+  const handleSelectFromSearch = (slNo: number) => {
+    setSelectedSlNo(slNo);
+    setSearchQuery("");
+    setIsSearchOpen(false);
   };
 
   const activeMachine: InspectorMachine | null = useMemo(() => {
@@ -426,7 +443,7 @@ export default function MachineWiseInspectorPage() {
       )}
 
       {/* =====================================================================
-          ROW 1: COMPACT HEADER WITH SEARCH & MACHINE SELECTOR ON RIGHT CORNER
+          ROW 1: COMPACT HEADER WITH SEARCH DROPDOWN ON RIGHT CORNER
       ===================================================================== */}
       <div
         style={{
@@ -453,19 +470,12 @@ export default function MachineWiseInspectorPage() {
               {activeMachine.status}
             </span>
           </div>
-          <span
-            style={{ fontSize: fonts.xs, color: colors.textMuted }}
-            className="hidden sm:inline font-mono"
-          >
-            • SL #{activeMachine.sl_no}
-            {activeMachine.machineName ? ` (${activeMachine.machineName})` : ""}
-            {lastSynced ? ` • Synced: ${lastSynced}` : ""}
-          </span>
+         
         </div>
 
-        {/* Right Corner: Master Table Search Input + Select Machine Dropdown + Sync */}
+        {/* Right Corner: Search box with machine dropdown + Sync */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="relative w-full sm:w-56">
+          <div ref={searchWrapRef} className="relative w-full sm:w-80">
             <Search
               style={{ color: colors.textMuted }}
               className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2"
@@ -474,53 +484,87 @@ export default function MachineWiseInspectorPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Search Tag, Name, SL No..."
+              onFocus={() => setIsSearchOpen(true)}
+              onClick={() => setIsSearchOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setIsSearchOpen(false);
+                  setSearchQuery("");
+                }
+                if (e.key === "Enter" && filteredMachines[0]) {
+                  handleSelectFromSearch(filteredMachines[0].sl_no);
+                }
+              }}
+              placeholder={`${activeMachine.id} – ${masterDisplayLabel}`}
               style={{
                 backgroundColor: colors.bgPrimary,
                 borderColor: colors.border,
                 color: colors.textPrimary,
                 fontSize: fonts.xs,
               }}
-              className="w-full pl-9 pr-3 py-2 rounded-xl border outline-none focus:ring-2 focus:ring-cyan-500/40"
+              className="w-full pl-9 pr-3 py-2 rounded-xl border font-bold outline-none focus:ring-2 focus:ring-cyan-500/40 placeholder:text-current"
             />
-          </div>
 
-          <div className="relative w-full sm:w-72">
-            <select
-              value={activeMachine.sl_no}
-              onChange={(e) => setSelectedSlNo(Number(e.target.value))}
-              style={{
-                backgroundColor: colors.bgPrimary,
-                borderColor: colors.border,
-                color: colors.textPrimary,
-                fontSize: fonts.xs,
-              }}
-              className="w-full appearance-none pl-3.5 pr-9 py-2 rounded-xl border font-bold outline-none cursor-pointer focus:ring-2 focus:ring-cyan-500/40"
-            >
-              {filteredMachines.length === 0 ? (
-                <option value={activeMachine.sl_no}>
-                  No matching machine in Master Table
-                </option>
-              ) : (
-                filteredMachines.map((m) => {
-                  const masterTitle =
-                    m.displayName &&
-                    m.machineName &&
-                    m.displayName !== m.machineName
-                      ? `${m.displayName} (${m.machineName})`
-                      : m.displayName || m.machineName || `SL #${m.sl_no}`;
-                  return (
-                    <option key={m.sl_no} value={m.sl_no}>
-                      {m.id} – {masterTitle} [{m.status}]
-                    </option>
-                  );
-                })
-              )}
-            </select>
-            <ChevronDown
-              style={{ color: colors.textMuted }}
-              className="h-4 w-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            />
+            {isSearchOpen && (
+              <ul
+                style={{
+                  backgroundColor: colors.bgCard,
+                  borderColor: colors.border,
+                }}
+                className="absolute left-0 right-0 top-full z-40 mt-1.5 max-h-64 overflow-y-auto rounded-xl border shadow-xl py-1"
+              >
+                {filteredMachines.length === 0 ? (
+                  <li
+                    style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                    className="px-3.5 py-3 text-center"
+                  >
+                    No matching machine
+                  </li>
+                ) : (
+                  filteredMachines.map((m) => {
+                    const title =
+                      m.displayName &&
+                      m.machineName &&
+                      m.displayName !== m.machineName
+                        ? `${m.displayName} (${m.machineName})`
+                        : m.displayName || m.machineName || `SL #${m.sl_no}`;
+                    return (
+                      <li
+                        key={m.sl_no}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handleSelectFromSearch(m.sl_no);
+                        }}
+                        style={{
+                          fontSize: fonts.xs,
+                          color: colors.textPrimary,
+                          backgroundColor:
+                            m.sl_no === activeMachine.sl_no
+                              ? colors.bgPrimary
+                              : "transparent",
+                        }}
+                        className="px-3.5 py-2 flex items-center justify-between gap-3 cursor-pointer hover:opacity-80"
+                      >
+                        <span className="truncate font-semibold">
+                          {m.id} – {title}
+                        </span>
+                        <span className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            style={{
+                              backgroundColor: STATUS_DOT[m.status] || "#94a3b8",
+                            }}
+                            className="h-2 w-2 rounded-full"
+                          />
+                          <span style={{ color: colors.textMuted }}>
+                            {m.status}
+                          </span>
+                        </span>
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+            )}
           </div>
 
           <button
@@ -546,7 +590,7 @@ export default function MachineWiseInspectorPage() {
       {/* =====================================================================
           ROW 2: 6 TOP STATS
       ===================================================================== */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 w-full">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 w-full">
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
           className="border rounded-2xl p-4"
@@ -705,7 +749,7 @@ export default function MachineWiseInspectorPage() {
       {/* =====================================================================
           ROW 3: SPINDLE GAUGE | SERVO AXIS LOAD & OVERRIDE BARS | CYCLE & XYZ POS
       ===================================================================== */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 w-full">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-2 w-full">
         {/* Column 1 (4 cols): Spindle Live vs. Max Speed Gauge */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
@@ -1005,7 +1049,7 @@ export default function MachineWiseInspectorPage() {
       {/* =====================================================================
           ROW 4: MACHINE OVERVIEW CARD (LEFT) + ACTIVE ALARMS TABLE (RIGHT)
       ===================================================================== */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 w-full">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-2 w-full">
         {/* Left (6 cols): Machine Overview */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
@@ -1021,14 +1065,7 @@ export default function MachineWiseInspectorPage() {
                 Machine Overview
               </h2>
             </div>
-            {activeMachine.extractedAt && (
-              <span
-                style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                className="font-mono"
-              >
-                Extracted: {activeMachine.extractedAt}
-              </span>
-            )}
+            
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-6">
