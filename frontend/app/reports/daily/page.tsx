@@ -32,7 +32,7 @@ import {
 } from "@/utils/reportGenerator";
 import { STATUS_COLORS, getStatusStyle } from "@/utils/statusStyles";
 
-type ViewMode = "table" | "heatmap" | "chart";
+type ViewMode = "heatmap" | "table" | "chart";
 type ThresholdFilter = "all" | "red" | "yellow" | "green";
 
 export default function DailyReportPage() {
@@ -40,9 +40,9 @@ export default function DailyReportPage() {
   const runningStyle = getStatusStyle("Running", mode);
   const idleStyle = getStatusStyle("Idle", mode);
 
-  // Daily Date Selection
+  // Daily Date Selection (Heatmap is default)
   const [selectedDate, setSelectedDate] = useState<string>("2026-12-01");
-  const [viewMode, setViewMode] = useState<ViewMode>("table");
+  const [viewMode, setViewMode] = useState<ViewMode>("heatmap");
   const [activeShift, setActiveShift] = useState<ShiftTabKey>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [thresholdFilter, setThresholdFilter] =
@@ -177,30 +177,41 @@ export default function DailyReportPage() {
     { key: "general", label: "General Shift" },
   ];
 
+  // Shift columns with title & time separated so time renders below the title
   const visibleShiftColumns: {
     key: Exclude<ShiftTabKey, "all">;
-    title: string;
+    label: string;
+    timeRange: string;
   }[] = useMemo(() => {
-    const allCols: { key: Exclude<ShiftTabKey, "all">; title: string }[] = [
+    const allCols: {
+      key: Exclude<ShiftTabKey, "all">;
+      label: string;
+      timeRange: string;
+    }[] = [
       {
         key: "overall",
-        title: `DayOverall (${formattedDates.curr} 06:00 to ${formattedDates.next} 06:00)`,
+        label: "DayOverall",
+        timeRange: `${formattedDates.curr} 06:00 to ${formattedDates.next} 06:00`,
       },
       {
         key: "shift1",
-        title: `Shift 1 (${formattedDates.curr} 06:00 to ${formattedDates.curr} 14:30)`,
+        label: "Shift 1",
+        timeRange: `${formattedDates.curr} 06:00 to ${formattedDates.curr} 14:30`,
       },
       {
         key: "shift2",
-        title: `Shift 2 (${formattedDates.curr} 14:30 to ${formattedDates.curr} 23:00)`,
+        label: "Shift 2",
+        timeRange: `${formattedDates.curr} 14:30 to ${formattedDates.curr} 23:00`,
       },
       {
         key: "shift3",
-        title: `Shift 3 (${formattedDates.curr} 23:00 to ${formattedDates.next} 06:00)`,
+        label: "Shift 3",
+        timeRange: `${formattedDates.curr} 23:00 to ${formattedDates.next} 06:00`,
       },
       {
         key: "general",
-        title: `General Shift (${formattedDates.curr} 08:30 to ${formattedDates.curr} 17:00)`,
+        label: "General Shift",
+        timeRange: `${formattedDates.curr} 08:30 to ${formattedDates.curr} 17:00`,
       },
     ];
     if (activeShift === "all") return allCols;
@@ -227,15 +238,11 @@ export default function DailyReportPage() {
             >
               Daily Custom Machine Report
             </h1>
-            <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-              Shift-wise machine utilization percentage, operate hours, and idle
-              hours for {formattedDates.curr}
-            </p>
           </div>
 
           {/* Right Toolbar */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Table / Heatmap / Chart Switcher */}
+            {/* Heatmap (First & Default) / Table / Chart Switcher */}
             <div
               style={{
                 backgroundColor: colors.bgPrimary,
@@ -244,8 +251,8 @@ export default function DailyReportPage() {
               className="inline-flex p-1 rounded-xl border"
             >
               {[
-                { id: "table", label: "Table View", icon: Table2 },
                 { id: "heatmap", label: "Heatmap View", icon: LayoutGrid },
+                { id: "table", label: "Table View", icon: Table2 },
                 { id: "chart", label: "Chart View", icon: BarChart3 },
               ].map((v) => {
                 const Icon = v.icon;
@@ -380,194 +387,7 @@ export default function DailyReportPage() {
       </div>
 
       {/* =====================================================================
-          VIEW 1: TABLE VIEW (Shift 1, Shift 2, Shift 3, General, DayOverall)
-      ===================================================================== */}
-      {viewMode === "table" && (
-        <div
-          style={{
-            backgroundColor: colors.bgCard,
-            borderColor: colors.border,
-          }}
-          className="border rounded-2xl overflow-hidden"
-        >
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                {/* Group Header Row */}
-                <tr
-                  style={{
-                    backgroundColor: colors.bgSecondary,
-                    borderColor: colors.border,
-                  }}
-                  className="border-b"
-                >
-                  <th
-                    rowSpan={2}
-                    style={{
-                      fontSize: fonts.xs,
-                      color: colors.textPrimary,
-                      borderColor: colors.border,
-                    }}
-                    className="p-3.5 border-r font-extrabold text-center w-14"
-                  >
-                    No.
-                  </th>
-                  <th
-                    rowSpan={2}
-                    style={{
-                      fontSize: fonts.xs,
-                      color: colors.textPrimary,
-                      borderColor: colors.border,
-                    }}
-                    className="p-3.5 border-r font-extrabold whitespace-nowrap min-w-[165px]"
-                  >
-                    Machine Name
-                  </th>
-                  {visibleShiftColumns.map((col) => (
-                    <th
-                      key={col.key}
-                      colSpan={3}
-                      style={{
-                        fontSize: fonts.xs,
-                        color: colors.textPrimary,
-                        borderColor: colors.border,
-                      }}
-                      className="p-3 border-r last:border-r-0 font-extrabold text-center whitespace-nowrap"
-                    >
-                      {col.title}
-                    </th>
-                  ))}
-                </tr>
-
-                {/* Sub-Column Header Row: Operate % | Operate (hrs) | Idle (hrs) */}
-                <tr
-                  style={{
-                    backgroundColor: colors.bgPrimary,
-                    borderColor: colors.border,
-                  }}
-                  className="border-b"
-                >
-                  {visibleShiftColumns.map((col) => (
-                    <React.Fragment key={`${col.key}-sub`}>
-                      <th
-                        style={{
-                          fontSize: fonts.xs,
-                          color: colors.textSecondary,
-                          borderColor: colors.border,
-                        }}
-                        className="px-3 py-2 border-r font-bold text-center whitespace-nowrap"
-                      >
-                        Operate %
-                      </th>
-                      <th
-                        style={{
-                          fontSize: fonts.xs,
-                          color: colors.textSecondary,
-                          borderColor: colors.border,
-                        }}
-                        className="px-3 py-2 border-r font-bold text-center whitespace-nowrap"
-                      >
-                        Operate (hrs)
-                      </th>
-                      <th
-                        style={{
-                          fontSize: fonts.xs,
-                          color: colors.textSecondary,
-                          borderColor: colors.border,
-                        }}
-                        className="px-3 py-2 border-r last:border-r-0 font-bold text-center whitespace-nowrap"
-                      >
-                        Idle (hrs)
-                      </th>
-                    </React.Fragment>
-                  ))}
-                </tr>
-              </thead>
-
-              <tbody>
-                {searchedRows.map((row) => (
-                  <tr
-                    key={row.machineId}
-                    style={{ borderColor: colors.border }}
-                    className="border-b last:border-none hover:bg-black/5 dark:hover:bg-white/5 transition"
-                  >
-                    <td
-                      style={{
-                        fontSize: fonts.xs,
-                        color: colors.textMuted,
-                        borderColor: colors.border,
-                      }}
-                      className="p-3 border-r text-center font-bold"
-                    >
-                      {row.slNo}
-                    </td>
-                    <td
-                      style={{
-                        fontSize: fonts.xs,
-                        color: colors.textPrimary,
-                        borderColor: colors.border,
-                      }}
-                      className="p-3 border-r font-extrabold whitespace-nowrap"
-                    >
-                      {row.machineName}
-                    </td>
-
-                    {visibleShiftColumns.map((col) => {
-                      const m = row[col.key];
-                      const badge = getPctBadgeStyle(m.operatePct);
-                      return (
-                        <React.Fragment key={`${row.machineId}-${col.key}`}>
-                          <td
-                            style={{
-                              fontSize: fonts.xs,
-                              borderColor: colors.border,
-                            }}
-                            className="px-3 py-2.5 border-r text-center whitespace-nowrap"
-                          >
-                            <span
-                              style={{
-                                backgroundColor: badge.bg,
-                                borderColor: badge.border,
-                                color: badge.text,
-                              }}
-                              className="inline-block px-2.5 py-0.5 rounded-full border font-extrabold"
-                            >
-                              {m.operatePct}%
-                            </span>
-                          </td>
-                          <td
-                            style={{
-                              fontSize: fonts.xs,
-                              color: runningStyle.kpiText,
-                              borderColor: colors.border,
-                            }}
-                            className="px-3 py-2.5 border-r text-center font-bold whitespace-nowrap"
-                          >
-                            {m.operateHrs.toFixed(1)} hrs
-                          </td>
-                          <td
-                            style={{
-                              fontSize: fonts.xs,
-                              color: idleStyle.kpiText,
-                              borderColor: colors.border,
-                            }}
-                            className="px-3 py-2.5 border-r last:border-r-0 text-center font-semibold whitespace-nowrap"
-                          >
-                            {m.idleHrs.toFixed(1)} hrs
-                          </td>
-                        </React.Fragment>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================================
-          VIEW 2: HEATMAP VIEW (4 Summary Filter Cards + Compact Small Tiles)
+          VIEW 1 (DEFAULT): HEATMAP VIEW (4 Summary Filter Cards + Tiles)
       ===================================================================== */}
       {viewMode === "heatmap" && (
         <div className="space-y-4">
@@ -776,6 +596,217 @@ export default function DailyReportPage() {
                 );
               })}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          VIEW 2: TABLE VIEW (Stacked Shift Time & Stacked % / (hrs) Headers)
+      ===================================================================== */}
+      {viewMode === "table" && (
+        <div
+          style={{
+            backgroundColor: colors.bgCard,
+            borderColor: colors.border,
+          }}
+          className="border rounded-2xl overflow-hidden"
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                {/* Group Header Row */}
+                <tr
+                  style={{
+                    backgroundColor: colors.bgSecondary,
+                    borderColor: colors.border,
+                  }}
+                  className="border-b"
+                >
+                  <th
+                    rowSpan={2}
+                    style={{
+                      fontSize: fonts.xs,
+                      color: colors.textPrimary,
+                      borderColor: colors.border,
+                    }}
+                    className="p-2 border-r font-extrabold text-center w-10"
+                  >
+                    No.
+                  </th>
+                  <th
+                    rowSpan={2}
+                    style={{
+                      fontSize: fonts.xs,
+                      color: colors.textPrimary,
+                      borderColor: colors.border,
+                    }}
+                    className="p-2.5 border-r font-extrabold whitespace-nowrap"
+                  >
+                    Machine Name
+                  </th>
+                  {visibleShiftColumns.map((col) => (
+                    <th
+                      key={col.key}
+                      colSpan={3}
+                      style={{
+                        fontSize: fonts.xs,
+                        color: colors.textPrimary,
+                        borderColor: colors.border,
+                      }}
+                      className="px-2 py-2 border-r last:border-r-0 font-extrabold text-center"
+                    >
+                      <div className="leading-tight">{col.label}</div>
+                      <div
+                        style={{ color: colors.textMuted }}
+                        className="text-[13px] font-semibold leading-tight mt-0.5"
+                      >
+                        ({col.timeRange})
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+
+                {/* Sub-Column Header Row: Operate (%) | Operate (hrs) | Idle (hrs) stacked */}
+                <tr
+                  style={{
+                    backgroundColor: colors.bgPrimary,
+                    borderColor: colors.border,
+                  }}
+                  className="border-b"
+                >
+                  {visibleShiftColumns.map((col) => (
+                    <React.Fragment key={`${col.key}-sub`}>
+                      <th
+                        style={{
+                          fontSize: fonts.xs,
+                          color: colors.textSecondary,
+                          borderColor: colors.border,
+                        }}
+                        className="px-1.5 py-1.5 border-r font-bold text-center leading-tight"
+                      >
+                        <div>Operate</div>
+                        <div
+                          style={{ color: colors.textMuted }}
+                          className="text-[10px] font-semibold"
+                        >
+                          (%)
+                        </div>
+                      </th>
+                      <th
+                        style={{
+                          fontSize: fonts.xs,
+                          color: colors.textSecondary,
+                          borderColor: colors.border,
+                        }}
+                        className="px-1.5 py-1.5 border-r font-bold text-center leading-tight"
+                      >
+                        <div>Operate</div>
+                        <div
+                          style={{ color: colors.textMuted }}
+                          className="text-[10px] font-semibold"
+                        >
+                          (hrs)
+                        </div>
+                      </th>
+                      <th
+                        style={{
+                          fontSize: fonts.xs,
+                          color: colors.textSecondary,
+                          borderColor: colors.border,
+                        }}
+                        className="px-1.5 py-1.5 border-r last:border-r-0 font-bold text-center leading-tight"
+                      >
+                        <div>Idle</div>
+                        <div
+                          style={{ color: colors.textMuted }}
+                          className="text-[10px] font-semibold"
+                        >
+                          (hrs)
+                        </div>
+                      </th>
+                    </React.Fragment>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody>
+                {searchedRows.map((row) => (
+                  <tr
+                    key={row.machineId}
+                    style={{ borderColor: colors.border }}
+                    className="border-b last:border-none hover:bg-black/5 dark:hover:bg-white/5 transition"
+                  >
+                    <td
+                      style={{
+                        fontSize: fonts.xs,
+                        color: colors.textMuted,
+                        borderColor: colors.border,
+                      }}
+                      className="p-2 border-r text-center font-bold"
+                    >
+                      {row.slNo}
+                    </td>
+                    <td
+                      style={{
+                        fontSize: fonts.xs,
+                        color: colors.textPrimary,
+                        borderColor: colors.border,
+                      }}
+                      className="p-2.5 border-r font-extrabold whitespace-nowrap"
+                    >
+                      {row.machineName}
+                    </td>
+
+                    {visibleShiftColumns.map((col) => {
+                      const m = row[col.key];
+                      const badge = getPctBadgeStyle(m.operatePct);
+                      return (
+                        <React.Fragment key={`${row.machineId}-${col.key}`}>
+                          <td
+                            style={{
+                              fontSize: fonts.xs,
+                              borderColor: colors.border,
+                            }}
+                            className="px-1.5 py-2 border-r text-center whitespace-nowrap"
+                          >
+                            <span
+                              style={{
+                                backgroundColor: badge.bg,
+                                borderColor: badge.border,
+                                color: badge.text,
+                              }}
+                              className="inline-block px-2 py-0.5 rounded-full border font-extrabold"
+                            >
+                              {m.operatePct}%
+                            </span>
+                          </td>
+                          <td
+                            style={{
+                              fontSize: fonts.xs,
+                              color: runningStyle.kpiText,
+                              borderColor: colors.border,
+                            }}
+                            className="px-1.5 py-2 border-r text-center font-bold whitespace-nowrap"
+                          >
+                            {m.operateHrs.toFixed(1)}h
+                          </td>
+                          <td
+                            style={{
+                              fontSize: fonts.xs,
+                              color: idleStyle.kpiText,
+                              borderColor: colors.border,
+                            }}
+                            className="px-1.5 py-2 border-r last:border-r-0 text-center font-semibold whitespace-nowrap"
+                          >
+                            {m.idleHrs.toFixed(1)}h
+                          </td>
+                        </React.Fragment>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
