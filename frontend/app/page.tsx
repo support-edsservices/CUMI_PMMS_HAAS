@@ -591,99 +591,75 @@ export default function FirstPageCommandDashboard() {
             backgroundColor: colors.bgCard,
             borderColor: colors.border,
           }}
-          className="xl:col-span-4 border rounded-2xl px-4 py-2.5 flex items-center justify-between gap-4"
+          className="xl:col-span-4 border rounded-2xl px-4 py-2.5 flex items-center gap-4"
         >
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="relative h-20 w-20 shrink-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={
-                      fleetPieData.length > 0
-                        ? fleetPieData
-                        : [{ name: "None", value: 1, pct: 0, color: "#334155" }]
-                    }
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={24}
-                    outerRadius={37}
-                    paddingAngle={3}
-                    stroke="none"
-                    isAnimationActive={false}
-                    onMouseEnter={(_, idx) => {
-                      if (fleetPieData[idx]) {
-                        setHoveredStatKey(fleetPieData[idx].name);
-                      }
-                    }}
-                    onMouseLeave={() => setHoveredStatKey(null)}
-                  >
-                    {(fleetPieData.length > 0
+          {/* Bigger donut */}
+          <div className="relative h-30 w-30 shrink-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={
+                    fleetPieData.length > 0
                       ? fleetPieData
                       : [{ name: "None", value: 1, pct: 0, color: "#334155" }]
-                    ).map((entry) => (
-                      <Cell key={entry.name} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={(value, name) => {
-                      const num = Number(value) || 0;
-                      const pct = calcPct(num);
-                      return [`${pct}% (${num})`, name];
-                    }}
-                    contentStyle={{
-                      backgroundColor: colors.bgSecondary,
-                      borderColor: colors.border,
-                      borderRadius: "8px",
-                      color: colors.textPrimary,
-                      fontSize: fonts.xs,
-                      padding: "4px 8px",
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center leading-none text-center px-1">
-                <span
-                  style={{ fontSize: fonts.sm, color: colors.textPrimary }}
-                  className="font-extrabold"
+                  }
+                  dataKey="value"
+                  nameKey="name"
+                  innerRadius={40}
+                  outerRadius={59}
+                  paddingAngle={3}
+                  stroke="none"
+                  isAnimationActive={false}
+                  onMouseEnter={(_, idx) => {
+                    if (fleetPieData[idx]) {
+                      setHoveredStatKey(fleetPieData[idx].name);
+                    }
+                  }}
+                  onMouseLeave={() => setHoveredStatKey(null)}
                 >
-                  {activeCenterMetric.pct}%
-                </span>
-                <span
-                  style={{ fontSize: "8px", color: colors.textMuted }}
-                  className="font-bold uppercase mt-0.5 truncate max-w-[44px]"
-                >
-                  {activeCenterMetric.name}
-                </span>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center gap-1.5">
-                <BarChart3
-                  style={{ color: colors.accent }}
-                  className="h-3.5 w-3.5"
+                  {(fleetPieData.length > 0
+                    ? fleetPieData
+                    : [{ name: "None", value: 1, pct: 0, color: "#334155" }]
+                  ).map((entry) => (
+                    <Cell key={entry.name} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(value, name) => {
+                    const num = Number(value) || 0;
+                    const pct = calcPct(num);
+                    return [`${pct}% (${num})`, name];
+                  }}
+                  contentStyle={{
+                    backgroundColor: colors.bgSecondary,
+                    borderColor: colors.border,
+                    borderRadius: "8px",
+                    color: colors.textPrimary,
+                    fontSize: fonts.xs,
+                    padding: "4px 8px",
+                  }}
                 />
-                <h2
-                  style={{ fontSize: fonts.sm, color: colors.textPrimary }}
-                  className="font-bold leading-none"
-                >
-                  Machine Status
-                </h2>
-              </div>
-              <p
-                style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                className="mt-1"
+              </PieChart>
+            </ResponsiveContainer>
+
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center leading-none text-center px-1">
+              <span
+                style={{ fontSize: fonts.base, color: colors.textPrimary }}
+                className="font-extrabold"
               >
-                {activeCenterMetric.name}:{" "}
-                <strong style={{ color: colors.textPrimary }}>
-                  {activeCenterMetric.pct}%
-                </strong>
-              </p>
+                {activeCenterMetric.pct}%
+              </span>
+              <span
+                style={{ fontSize: "11px", color: colors.textMuted }}
+                className="font-bold uppercase mt-0.5 truncate max-w-[56px]"
+              >
+                {activeCenterMetric.name}
+              </span>
             </div>
           </div>
 
-          <div className="flex-1 max-w-[200px] space-y-1">
+          {/* Legend in 2 columns (grows to more rows if more statuses are added) */}
+          <div className="flex-1 min-w-0 grid grid-cols-2 gap-x-3 gap-y-1">
             {statusMetrics.map((metric) => {
               const isHovered = hoveredStatKey === metric.name;
               return (
@@ -699,27 +675,25 @@ export default function FirstPageCommandDashboard() {
                         : "rgba(0,0,0,0.04)"
                       : "transparent",
                   }}
-                  className="flex items-center justify-between px-1.5 py-0.5 rounded cursor-pointer transition-colors"
+                  className="flex items-center  gap-1.5 px-1.5 py-1 rounded cursor-pointer transition-colors min-w-0"
                 >
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <span
                       style={{ backgroundColor: metric.color }}
                       className="h-2 w-2 rounded-full shrink-0"
                     />
                     <span
                       style={{
-                        color: isHovered
-                          ? colors.textPrimary
-                          : colors.textSecondary,
+                        color: isHovered ? colors.textPrimary : colors.textSecondary,
                       }}
-                      className={isHovered ? "font-bold" : ""}
+                      className={`truncate ${isHovered ? "font-bold" : ""}`}
                     >
                       {metric.name}
                     </span>
                   </div>
                   <span
                     style={{ color: colors.textPrimary }}
-                    className="font-bold"
+                    className="font-bold shrink-0"
                   >
                     {metric.count}{" "}
                     <span
