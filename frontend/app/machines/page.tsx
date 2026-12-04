@@ -17,6 +17,8 @@ import {
   Crosshair,
   RefreshCw,
   AlertTriangle,
+  Timer,
+  BarChart3,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
@@ -31,6 +33,18 @@ export interface MachineAlarm {
   description: string;
   timestamp: string;
   timeShort: string;
+}
+
+/**
+ * Optional: if your API returns today's status history for the machine,
+ * send it as `statusTimeline` (ISO timestamps). `end: null` = still ongoing.
+ * If it is not sent, the page builds the timeline from the live samples it
+ * receives while the page is open.
+ */
+export interface StatusTimelineSegment {
+  status: MachineRunState;
+  start: string;
+  end: string | null;
 }
 
 export interface InspectorMachine {
@@ -70,9 +84,24 @@ export interface InspectorMachine {
   machineCondition: string;
   todayTotalAlarms: number;
   alarms: MachineAlarm[];
+  statusTimeline?: StatusTimelineSegment[];
+}
+
+type Lane = "Running" | "Idle" | "Stopped";
+
+interface TimelineSeg {
+  lane: Lane;
+  start: number; // epoch ms
+  end: number; // epoch ms
+}
+
+interface StatusSample {
+  t: number;
+  status: MachineRunState;
 }
 
 const POLL_INTERVAL_MS = 15000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const STATUS_DOT: Record<string, string> = {
   Running: "#10b981",
@@ -80,6 +109,88 @@ const STATUS_DOT: Record<string, string> = {
   Idle: "#0ea5e9",
   Maintenance: "#f59e0b",
 };
+
+const LANES: Lane[] = ["Running", "Idle", "Stopped"];
+const AXIS_TICKS = [0, 4, 8, 12, 16, 20, 24];
+
+/* ------------------------------ helpers ------------------------------ */
+
+const startOfToday = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+
+// Maintenance is shown in the Stopped lane of the graph
+const toLane = (s: MachineRunState): Lane =>
+  s === "Running" ? "Running" : s === "Idle" ? "Idle" : "Stopped";
+
+const fmtDuration = (ms: number) => {
+  const totalMin = Math.round(ms / 60000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return `${h}h ${m.toString().padStart(2, "0")}m`;
+};
+
+const fmtClock = (ts: number) =>
+  new Date(ts).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+function buildTimeline(
+  machine: InspectorMachine,
+  samples: StatusSample[],
+  dayStart: number,
+  now: number
+): { segments: TimelineSeg[]; source: "server" | "session" } {
+  const clip = (lane: Lane, start: number, end: number): TimelineSeg | null => {
+    const s = Math.max(start, dayStart);
+    const e = Math.min(end, now);
+    if (!Number.isFinite(s) || !Number.isFinite(e) || e - s < 1000) return null;
+    return { lane, start: s, end: e };
+  };
+
+  // 1) Preferred: history supplied by the backend
+  if (machine.statusTimeline && machine.statusTimeline.length > 0) {
+    const segments = machine.statusTimeline
+      .map((seg) =>
+        clip(
+          toLane(seg.status),
+          Date.parse(seg.start),
+          seg.end ? Date.parse(seg.end) : now
+        )
+      )
+      .filter((s): s is TimelineSeg => s !== null)
+      .sort((a, b) => a.start - b.start);
+    return { segments, source: "server" };
+  }
+
+  // 2) Fallback: samples collected while this page has been open
+  const raw: TimelineSeg[] = [];
+  samples.forEach((smp, i) => {
+    const next = samples[i + 1];
+    // Do not stretch a sample across long gaps (tab hidden / offline)
+    const maxEnd = smp.t + POLL_INTERVAL_MS * 2;
+    const end = next ? Math.min(next.t, maxEnd) : Math.min(now, maxEnd);
+    const seg = clip(toLane(smp.status), smp.t, end);
+    if (seg) raw.push(seg);
+  });
+
+  const merged: TimelineSeg[] = [];
+  raw.forEach((seg) => {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.lane === seg.lane && seg.start - prev.end <= 1000) {
+      prev.end = seg.end;
+    } else {
+      merged.push({ ...seg });
+    }
+  });
+  return { segments: merged, source: "session" };
+}
+
+/* ------------------------------ component ------------------------------ */
 
 export default function MachineWiseInspectorPage() {
   const { fonts, colors, mode } = useTheme();
@@ -101,6 +212,8 @@ export default function MachineWiseInspectorPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const isFirstLoad = useRef(true);
+  // Per-machine log of status samples for today (used when the API sends no timeline)
+  const sampleLogRef = useRef<Record<number, StatusSample[]>>({});
 
   // Close the search dropdown when clicking outside it
   useEffect(() => {
@@ -187,6 +300,14 @@ export default function MachineWiseInspectorPage() {
         }
 
         if (data.machine) {
+          // Record this status sample (today only) for the run-status timeline
+          const dayStart = startOfToday();
+          const log = (sampleLogRef.current[slNo] ?? []).filter(
+            (s) => s.t >= dayStart
+          );
+          log.push({ t: Date.now(), status: data.machine.status });
+          sampleLogRef.current[slNo] = log.slice(-6000);
+
           setActiveMachineData(data.machine);
           setMachines((prev) =>
             prev.map((m) => (m.sl_no === slNo ? data.machine : m))
@@ -297,6 +418,32 @@ export default function MachineWiseInspectorPage() {
     return machineRows.length > 0 ? machineRows : allFleetAlarms;
   }, [activeMachine, allFleetAlarms]);
 
+  // Today's run-status timeline (Running / Idle / Stopped)
+  const timeline = useMemo(() => {
+    if (!activeMachine) return null;
+
+    const now = Date.now();
+    const dayStart = startOfToday();
+    const samples = sampleLogRef.current[activeMachine.sl_no] ?? [];
+    const { segments, source } = buildTimeline(
+      activeMachine,
+      samples,
+      dayStart,
+      now
+    );
+
+    const totals: Record<Lane, number> = { Running: 0, Idle: 0, Stopped: 0 };
+    segments.forEach((s) => {
+      totals[s.lane] += s.end - s.start;
+    });
+    const trackedMs = totals.Running + totals.Idle + totals.Stopped;
+    const nowPct = Math.min(100, Math.max(0, ((now - dayStart) / DAY_MS) * 100));
+
+    return { segments, source, totals, trackedMs, nowPct, dayStart };
+    // lastSynced changes on every successful poll, which refreshes "now"
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeMachine, lastSynced]);
+
   if (isLoading && !activeMachine) {
     return (
       <div
@@ -308,7 +455,7 @@ export default function MachineWiseInspectorPage() {
     );
   }
 
-  if (!activeMachine) {
+  if (!activeMachine || !timeline) {
     return (
       <div
         style={{ color: colors.textMuted, fontSize: fonts.base }}
@@ -355,6 +502,13 @@ export default function MachineWiseInspectorPage() {
   const accCycleMin = Number(
     ((activeMachine.lastCycleSec + activeMachine.thisCycleSec) / 120).toFixed(1)
   );
+
+  const cycleRows = [
+    { label: "This Cycle", val: `${thisCycleMin} min`, color: "#06b6d4" },
+    { label: "Last Cycle", val: `${lastCycleMin} min`, color: "#8b5cf6" },
+    { label: "Remaining", val: `${remCycleMin} min`, color: "#f59e0b" },
+    { label: "Accumulated", val: `${accCycleMin} min`, color: "#10b981" },
+  ];
 
   // Servo Axis Load & Override Bars
   const loadAndOverrideBars = [
@@ -411,6 +565,9 @@ export default function MachineWiseInspectorPage() {
       color: "#f59e0b",
     },
   ];
+
+  const laneColor = (lane: Lane) => STATUS_DOT[lane];
+  const currentLane = toLane(activeMachine.status);
 
   return (
     <div className="w-full space-y-2">
@@ -470,7 +627,6 @@ export default function MachineWiseInspectorPage() {
               {activeMachine.status}
             </span>
           </div>
-         
         </div>
 
         {/* Right Corner: Search box with machine dropdown + Sync */}
@@ -747,13 +903,13 @@ export default function MachineWiseInspectorPage() {
       </div>
 
       {/* =====================================================================
-          ROW 3: SPINDLE GAUGE | SERVO AXIS LOAD & OVERRIDE BARS | CYCLE & XYZ POS
+          ROW 3: SPINDLE GAUGE + XYZ POSITION | SERVO AXIS BARS | RUN STATUS TIMELINE
       ===================================================================== */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-2 w-full">
-        {/* Column 1 (4 cols): Spindle Live vs. Max Speed Gauge */}
+        {/* Column 1 (4 cols): Compact Spindle Gauge + XYZ Axis Position (horizontal) */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="xl:col-span-4 border rounded-2xl p-5 flex flex-col justify-between"
+          className="xl:col-span-4 border rounded-2xl p-5 flex flex-col gap-3"
         >
           <div className="flex items-center gap-2">
             <Gauge style={{ color: colors.accent }} className="h-5 w-5" />
@@ -765,8 +921,9 @@ export default function MachineWiseInspectorPage() {
             </h2>
           </div>
 
-          <div className="flex flex-col items-center justify-center my-2">
-            <div className="relative w-full max-w-[270px]">
+          {/* Shrunk gauge */}
+          <div className="flex flex-col items-center justify-center">
+            <div className="relative w-full max-w-[190px]">
               <svg viewBox="0 0 220 125" className="w-full overflow-visible">
                 <defs>
                   <linearGradient
@@ -838,7 +995,7 @@ export default function MachineWiseInspectorPage() {
 
               <div className="absolute inset-x-0 bottom-3 text-center">
                 <p
-                  style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+                  style={{ fontSize: fonts.xl, color: colors.textPrimary }}
                   className="font-extrabold leading-none"
                 >
                   {activeMachine.spindleSpeed.toLocaleString()}
@@ -852,13 +1009,76 @@ export default function MachineWiseInspectorPage() {
               </div>
             </div>
 
-            <div className="mt-3 px-5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30">
+            <div className="mt-2 px-4 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30">
               <span
                 style={{ fontSize: fonts.xs }}
                 className="text-emerald-400 font-bold"
               >
                 {spindlePct}% Capacity
               </span>
+            </div>
+          </div>
+
+          {/* XYZ Axis Position – horizontal row under the gauge */}
+          <div
+            style={{ borderColor: colors.border }}
+            className="pt-3 border-t space-y-2.5"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Crosshair
+                  style={{ color: colors.accent }}
+                  className="h-4 w-4"
+                />
+                <h3
+                  style={{ fontSize: fonts.sm, color: colors.textPrimary }}
+                  className="font-bold"
+                >
+                  XYZ Axis Position
+                </h3>
+              </div>
+              <span
+                style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                className="font-mono"
+              >
+                mm
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {axisPositions.map((pos) => (
+                <div
+                  key={pos.axis}
+                  style={{
+                    backgroundColor: colors.bgPrimary,
+                    borderTopWidth: "3px",
+                    borderTopColor: pos.color,
+                    borderRightColor: colors.border,
+                    borderBottomColor: colors.border,
+                    borderLeftColor: colors.border,
+                  }}
+                  className="px-2.5 py-2 rounded-xl border"
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                      className="font-mono font-bold"
+                    >
+                      {pos.short}-Axis
+                    </span>
+                    <span
+                      style={{ backgroundColor: pos.color }}
+                      className="h-2 w-2 rounded-full"
+                    />
+                  </div>
+                  <p
+                    style={{ fontSize: fonts.base, color: colors.textPrimary }}
+                    className="font-mono font-extrabold mt-0.5"
+                  >
+                    {pos.value}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -913,227 +1133,353 @@ export default function MachineWiseInspectorPage() {
           </div>
         </div>
 
-        {/* Column 3 (4 cols): Cycle Time Details + XYZ Axis Position Details */}
+        {/* Column 3 (4 cols): Run Status Timeline – Today */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
           className="xl:col-span-4 border rounded-2xl p-5 flex flex-col gap-4"
         >
-          {/* Top Half: Cycle Time Details */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Clock style={{ color: colors.accent }} className="h-5 w-5" />
-                <h2
-                  style={{ fontSize: fonts.base, color: colors.textPrimary }}
-                  className="font-bold"
-                >
-                  Cycle Time Details
-                </h2>
-              </div>
-              <span
-                style={{
-                  fontSize: fonts.xs,
-                  backgroundColor: colors.bgPrimary,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                }}
-                className="px-2.5 py-0.5 rounded-lg border font-bold"
+          {/* Header */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BarChart3 style={{ color: colors.accent }} className="h-5 w-5" />
+              <h2
+                style={{ fontSize: fonts.base, color: colors.textPrimary }}
+                className="font-bold"
               >
-                {thisCycleMin} min
-              </span>
+                Run Status Timeline
+              </h2>
             </div>
-
-            <div className="grid grid-cols-4 gap-2">
-              {[
-                { label: "This Cycle", val: `${thisCycleMin} min` },
-                { label: "Last Cycle", val: `${lastCycleMin} min` },
-                { label: "Remaining", val: `${remCycleMin} min` },
-                { label: "Accumulated", val: `${accCycleMin} min` },
-              ].map((box) => (
-                <div
-                  key={box.label}
-                  style={{
-                    backgroundColor: colors.bgPrimary,
-                    borderColor: colors.border,
-                  }}
-                  className="p-1 rounded-xl border text-center"
-                >
-                  <p
-                    style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                    className="truncate"
-                  >
-                    {box.label}
-                  </p>
-                  <p
-                    style={{ fontSize: fonts.xs, color: colors.textPrimary }}
-                    className="font-extrabold mt-0.5"
-                  >
-                    {box.val}
-                  </p>
-                </div>
-              ))}
-            </div>
+            <span
+              style={{
+                fontSize: fonts.xs,
+                backgroundColor: colors.bgPrimary,
+                borderColor: colors.border,
+                color: colors.textPrimary,
+              }}
+              className="px-2.5 py-0.5 rounded-lg border font-bold"
+            >
+              Today •{" "}
+              {new Date(timeline.dayStart).toLocaleDateString([], {
+                day: "2-digit",
+                month: "short",
+              })}
+            </span>
           </div>
 
-          {/* Bottom Half: XYZ Axis Position Details */}
-          <div
-            style={{ borderColor: colors.border }}
-            className="pt-3.5 border-t space-y-2.5"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Crosshair
-                  style={{ color: colors.accent }}
-                  className="h-4 w-4"
-                />
-                <h3
-                  style={{ fontSize: fonts.sm, color: colors.textPrimary }}
-                  className="font-bold"
-                >
-                  XYZ Axis Position (Machine Coordinates)
-                </h3>
-              </div>
-              <span
-                style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                className="font-mono"
-              >
-                mm
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5">
-              {axisPositions.map((pos) => (
+          {/* Summary chips: Running / Idle / Stopped */}
+          <div className="grid grid-cols-3 gap-2">
+            {LANES.map((lane) => {
+              const ms = timeline.totals[lane];
+              const pct =
+                timeline.trackedMs > 0
+                  ? Math.round((ms / timeline.trackedMs) * 100)
+                  : 0;
+              const isCurrent = lane === currentLane;
+              return (
                 <div
-                  key={pos.axis}
+                  key={lane}
                   style={{
                     backgroundColor: colors.bgPrimary,
+                    borderColor: isCurrent ? laneColor(lane) : colors.border,
                     borderTopWidth: "3px",
-                    borderTopColor: pos.color,
-                    borderRightColor: colors.border,
-                    borderBottomColor: colors.border,
-                    borderLeftColor: colors.border,
+                    borderTopColor: laneColor(lane),
                   }}
-                  className="p-3 rounded-xl border"
+                  className="rounded-xl border px-2.5 py-2"
                 >
                   <div className="flex items-center justify-between">
                     <span
                       style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                      className="font-mono font-bold"
+                      className="font-semibold"
                     >
-                      {pos.short}-Axis
+                      {lane}
                     </span>
-                    <span
-                      style={{ backgroundColor: pos.color }}
-                      className="h-2 w-2 rounded-full"
-                    />
+                    {isCurrent && (
+                      <span
+                        style={{ backgroundColor: laneColor(lane) }}
+                        className="h-2 w-2 rounded-full animate-pulse"
+                        title="Current status"
+                      />
+                    )}
                   </div>
                   <p
-                    style={{ fontSize: fonts.base, color: colors.textPrimary }}
-                    className="font-mono font-extrabold mt-1"
+                    style={{ fontSize: fonts.sm, color: colors.textPrimary }}
+                    className="font-extrabold font-mono mt-0.5"
                   >
-                    {pos.value}
+                    {fmtDuration(ms)}
                   </p>
-                  <p
-                    style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                    className="truncate mt-0.5"
-                  >
-                    {pos.axis}
+                  <p style={{ fontSize: fonts.xs, color: laneColor(lane) }}>
+                    {pct}%
                   </p>
                 </div>
-              ))}
+              );
+            })}
+          </div>
+
+          {/* Timeline graph */}
+          {timeline.segments.length === 0 ? (
+            <div
+              style={{
+                fontSize: fonts.xs,
+                color: colors.textMuted,
+                borderColor: colors.border,
+              }}
+              className="flex-1 min-h-[140px] flex items-center justify-center text-center border border-dashed rounded-xl px-4"
+            >
+              Collecting status data… the timeline fills in as live status
+              updates arrive.
             </div>
+          ) : (
+            <div className="flex-1 flex flex-col justify-center">
+              {/* Lanes */}
+              <div className="flex gap-2">
+                {/* Lane labels */}
+                <div className="w-[66px] shrink-0 flex flex-col gap-2">
+                  {LANES.map((lane) => (
+                    <div
+                      key={lane}
+                      style={{ fontSize: fonts.xs, color: colors.textSecondary }}
+                      className="h-8 flex items-center gap-1.5 font-semibold"
+                    >
+                      <span
+                        style={{ backgroundColor: laneColor(lane) }}
+                        className="h-2 w-2 rounded-full shrink-0"
+                      />
+                      {lane}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Track area */}
+                <div className="relative flex-1">
+                  {/* Vertical grid lines */}
+                  {AXIS_TICKS.map((h) => (
+                    <span
+                      key={h}
+                      style={{
+                        left: `${(h / 24) * 100}%`,
+                        backgroundColor: colors.border,
+                      }}
+                      className="absolute top-0 bottom-0 w-px opacity-60"
+                    />
+                  ))}
+
+                  <div className="relative flex flex-col gap-2">
+                    {LANES.map((lane) => (
+                      <div
+                        key={lane}
+                        style={{ backgroundColor: colors.bgPrimary }}
+                        className="relative h-8 w-full rounded-md overflow-hidden"
+                      >
+                        {timeline.segments
+                          .filter((seg) => seg.lane === lane)
+                          .map((seg, i) => {
+                            const left =
+                              ((seg.start - timeline.dayStart) / DAY_MS) * 100;
+                            const width = Math.max(
+                              0.4,
+                              ((seg.end - seg.start) / DAY_MS) * 100
+                            );
+                            return (
+                              <div
+                                key={`${lane}-${i}`}
+                                title={`${lane}: ${fmtClock(seg.start)} – ${fmtClock(
+                                  seg.end
+                                )} (${fmtDuration(seg.end - seg.start)})`}
+                                style={{
+                                  left: `${left}%`,
+                                  width: `${width}%`,
+                                  backgroundColor: laneColor(lane),
+                                }}
+                                className="absolute top-1 bottom-1 rounded-sm"
+                              />
+                            );
+                          })}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* "Now" marker */}
+                  <span
+                    style={{ left: `${timeline.nowPct}%` }}
+                    className="absolute -top-1 -bottom-1 w-0.5 bg-rose-500 rounded-full"
+                    title="Now"
+                  />
+                </div>
+              </div>
+
+              {/* Time axis */}
+              <div className="flex gap-2 mt-1.5">
+                <div className="w-[66px] shrink-0" />
+                <div className="relative flex-1 h-4">
+                  {AXIS_TICKS.map((h) => (
+                    <span
+                      key={h}
+                      style={{
+                        left: `${(h / 24) * 100}%`,
+                        fontSize: "10px",
+                        color: colors.textMuted,
+                        transform:
+                          h === 0
+                            ? "translateX(0)"
+                            : h === 24
+                            ? "translateX(-100%)"
+                            : "translateX(-50%)",
+                      }}
+                      className="absolute top-0 font-mono"
+                    >
+                      {String(h).padStart(2, "0")}:00
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Footer */}
+          <div
+            style={{ fontSize: fonts.xs, color: colors.textMuted }}
+            className="flex items-center justify-between"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-0.5 bg-rose-500 rounded-full" />
+              Now {fmtClock(Date.now())}
+            </span>
+            <span>
+              {timeline.source === "server"
+                ? "Source: machine history"
+                : "Source: live session log"}
+            </span>
           </div>
         </div>
       </div>
 
       {/* =====================================================================
-          ROW 4: MACHINE OVERVIEW CARD (LEFT) + ACTIVE ALARMS TABLE (RIGHT)
+          ROW 4: MACHINE OVERVIEW (+ CYCLE TIME COLUMN) | ACTIVE ALARMS TABLE
       ===================================================================== */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-2 w-full">
-        {/* Left (6 cols): Machine Overview */}
+        {/* Left (6 cols): Machine Overview with Cycle Time Details on the right */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="xl:col-span-6 border rounded-2xl p-5 flex flex-col justify-between"
+          className="xl:col-span-6 border rounded-2xl p-5 flex flex-col gap-4"
         >
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <Box style={{ color: colors.accent }} className="h-5 w-5" />
-              <h2
-                style={{ fontSize: fonts.base, color: colors.textPrimary }}
-                className="font-bold"
-              >
-                Machine Overview
-              </h2>
-            </div>
-            
+          <div className="flex items-center gap-2">
+            <Box style={{ color: colors.accent }} className="h-5 w-5" />
+            <h2
+              style={{ fontSize: fonts.base, color: colors.textPrimary }}
+              className="font-bold"
+            >
+              Machine Overview
+            </h2>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center gap-6">
+          {/* Title + status */}
+          <div className="flex flex-wrap items-center gap-3">
+            <h3
+              style={{ fontSize: fonts.xl, color: colors.textPrimary }}
+              className="font-extrabold tracking-tight leading-tight"
+            >
+              {activeMachine.id} – {masterDisplayLabel}
+            </h3>
+            <span
+              style={{
+                fontSize: fonts.xs,
+                backgroundColor: statusBadgeColor,
+              }}
+              className="px-3 py-0.5 rounded-full text-white font-bold"
+            >
+              {activeMachine.status}
+            </span>
+          </div>
+
+          {/* Image in the centre with Cycle Time Details beside it */}
+          <div className="flex flex-col md:flex-row items-center justify-center gap-6">
             <img
               src="/machine-status.png"
               alt={activeMachine.id}
               className="w-44 h-36 rounded-xl object-cover border border-slate-700/60 shrink-0"
             />
 
-            <div className="flex-1 w-full space-y-3">
-              <div className="flex flex-wrap items-center gap-3">
+            <div
+              style={{ borderColor: colors.border }}
+              className="w-full md:w-64 shrink-0 md:border-l md:pl-6 space-y-2.5"
+            >
+              <div className="flex items-center gap-2">
+                <Timer style={{ color: colors.accent }} className="h-4 w-4" />
                 <h3
-                  style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
-                  className="font-extrabold tracking-tight"
+                  style={{ fontSize: fonts.sm, color: colors.textPrimary }}
+                  className="font-bold"
                 >
-                  {activeMachine.id} – {masterDisplayLabel}
+                  Cycle Time Details
                 </h3>
-                <span
-                  style={{
-                    fontSize: fonts.xs,
-                    backgroundColor: statusBadgeColor,
-                  }}
-                  className="px-3 py-0.5 rounded-full text-white font-bold"
-                >
-                  {activeMachine.status}
-                </span>
               </div>
 
-              <div style={{ fontSize: fonts.xs }} className="space-y-2 pt-1">
-                {[
-                  {
-                    label: "Controller Mode",
-                    value: activeMachine.controllerMode,
-                  },
-                  { label: "Program", value: activeMachine.program },
-                  {
-                    label: "Spindle Speed",
-                    value: `${activeMachine.spindleSpeed} RPM`,
-                  },
-                  {
-                    label: "Rapid Override",
-                    value: `${activeMachine.rapidOverride}%`,
-                  },
-                  {
-                    label: "Feedrate Override",
-                    value: `${activeMachine.feedrateOverride}%`,
-                  },
-                ].map((row) => (
+              <div className="grid grid-cols-2 gap-2">
+                {cycleRows.map((row) => (
                   <div
                     key={row.label}
-                    className="grid grid-cols-12 items-center"
+                    style={{
+                      backgroundColor: colors.bgPrimary,
+                      borderColor: colors.border,
+                      borderTopWidth: "3px",
+                      borderTopColor: row.color,
+                    }}
+                    className="rounded-xl border px-2.5 py-2 leading-tight min-w-0"
                   >
-                    <span
-                      style={{ color: colors.textSecondary }}
-                      className="col-span-5 font-medium"
+                    <p
+                      style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                      className="font-medium truncate"
                     >
                       {row.label}
-                    </span>
-                    <span
-                      style={{ color: colors.textPrimary }}
-                      className="col-span-7 font-bold font-mono"
+                    </p>
+                    <p
+                      style={{ fontSize: fonts.sm, color: colors.textPrimary }}
+                      className="font-extrabold mt-0.5 whitespace-nowrap"
                     >
-                      : {row.value}
-                    </span>
+                      {row.val}
+                    </p>
                   </div>
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* Machine details below – two per row, heading above value */}
+          <div
+            style={{ borderColor: colors.border }}
+            className="grid grid-cols-5 gap-x-6 gap-y-3 pt-4 border-t"
+          >
+            {[
+              { label: "Controller Mode", value: activeMachine.controllerMode },
+              { label: "Program", value: activeMachine.program },
+              {
+                label: "Spindle Speed",
+                value: `${activeMachine.spindleSpeed} RPM`,
+              },
+              {
+                label: "Rapid Override",
+                value: `${activeMachine.rapidOverride}%`,
+              },
+              {
+                label: "Feedrate Override",
+                value: `${activeMachine.feedrateOverride}%`,
+              },
+            ].map((row) => (
+              <div key={row.label} className="min-w-0 leading-tight">
+                <p
+                  style={{ fontSize: fonts.xs, color: colors.textMuted }}
+                  className="font-medium truncate"
+                >
+                  {row.label}
+                </p>
+                <p
+                  title={String(row.value)}
+                  style={{ fontSize: fonts.sm, color: colors.textPrimary }}
+                  className="font-bold truncate mt-0.5"
+                >
+                  {row.value}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
 
