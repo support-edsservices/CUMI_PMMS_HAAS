@@ -3,8 +3,7 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import {
   Layers,
-  Zap,
-  Settings,
+  Cpu,
   Calendar,
   Clock,
   RefreshCw,
@@ -20,15 +19,8 @@ import {
 import { useTheme } from "@/context/ThemeContext";
 import { STATUS_COLORS as FLEET_STATUS_COLORS } from "@/utils/statusStyles";
 
-type ControllerType = "Fanuc" | "Heidenhain";
 type ShiftOption = "Shift 1" | "Shift 2" | "Shift 3" | "DayOverall" | "General Shift";
-type MachineStatusType =
-  | "Running"
-  | "Idle"
-  | "Setup / Hold"
-  | "Alarm / Stopped"
-  | "Power Off"
-  | "Manual / MDI";
+type MachineStatusType = "Running" | "Idle" | "Stopped";
 
 interface StatusSegment {
   startMin: number; // minutes from 06:00 AM (0 to 1440)
@@ -40,48 +32,32 @@ interface StatusSegment {
 
 interface MachineRow {
   id: string;
-  controller: ControllerType;
+  model: string;
   segments: StatusSegment[];
 }
 
 const STATUS_COLORS: Record<MachineStatusType, string> = {
   Running: FLEET_STATUS_COLORS.Running, // Bright Neon Green
   Idle: FLEET_STATUS_COLORS.Idle, // Bright Golden Yellow
-  "Setup / Hold": "#92400e", // Brown / Amber-dark
-  "Alarm / Stopped": FLEET_STATUS_COLORS.Stopped, // Bright Crimson Red
-  "Power Off": "#475569", // Slate
-  "Manual / MDI": "#2563eb", // Blue
+  Stopped: FLEET_STATUS_COLORS.Stopped, // Bright Crimson Red
 };
 
-const FANUC_MACHINES = [
-  "COS-9439001",
-  "COS-9439002",
-  "DNM-9421001",
-  "DNM-9421002",
-  "DNM-9421003",
-  "DNM-9421004",
-  "DNM-9421005",
-  "DNM-9421006",
-  "DNM-9421007",
-  "DNM-9421008",
-  "DNM-9421009",
-  "DNM-9421010",
-  "DNM-9421011",
-  "DTM-9412001",
-  "DTM-9412002",
+const HAAS_MACHINES: { id: string; model: string }[] = [
+  { id: "HAAS-VF2SS-01", model: "VF-2SS" },
+  { id: "HAAS-VF2SS-02", model: "VF-2SS" },
+  { id: "HAAS-VF4SS-01", model: "VF-4SS" },
+  { id: "HAAS-VF4SS-02", model: "VF-4SS" },
+  { id: "HAAS-UMC750-01", model: "UMC-750" },
+  { id: "HAAS-UMC750-02", model: "UMC-750" },
+  { id: "HAAS-UMC1000-01", model: "UMC-1000" },
+  { id: "HAAS-ST20Y-01", model: "ST-20Y" },
+  { id: "HAAS-ST30-01", model: "ST-30" },
+  { id: "HAAS-EC400-01", model: "EC-400" },
+  { id: "HAAS-DT2-01", model: "DT-2" },
+  { id: "HAAS-VF6SS-01", model: "VF-6SS" },
 ];
 
-const HEIDENHAIN_MACHINES = [
-  "GS-9416001",
-  "GS-9416002",
-  "DMU-8501001",
-  "DMU-8501002",
-  "HER-5502001",
-  "HER-5502002",
-];
-
-function generateDummySegments(seedStr: string, empty = false): StatusSegment[] {
-  if (empty) return [];
+function generateDummySegments(seedStr: string): StatusSegment[] {
   let seed = seedStr.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const rand = () => {
     seed = (seed * 9301 + 49297) % 233280;
@@ -93,12 +69,13 @@ function generateDummySegments(seedStr: string, empty = false): StatusSegment[] 
   const totalMinutes = 1440;
 
   while (cursor < totalMinutes) {
+    // Scheduled break / shift handover mapped to Stopped
     if (cursor >= 665 && cursor < 735) {
       segments.push({
         startMin: cursor,
         endMin: 735,
-        status: "Power Off",
-        program: "SHIFT_BREAK",
+        status: "Stopped",
+        program: "O00000 (SHIFT_BREAK)",
       });
       cursor = 735;
       continue;
@@ -108,21 +85,15 @@ function generateDummySegments(seedStr: string, empty = false): StatusSegment[] 
     let status: MachineStatusType = "Running";
     let duration = Math.floor(8 + rand() * 35);
 
-    if (r < 0.48) {
+    if (r < 0.56) {
       status = "Running";
-      duration = Math.floor(10 + rand() * 55);
-    } else if (r < 0.72) {
+      duration = Math.floor(15 + rand() * 60);
+    } else if (r < 0.84) {
       status = "Idle";
-      duration = Math.floor(6 + rand() * 45);
-    } else if (r < 0.88) {
-      status = "Setup / Hold";
-      duration = Math.floor(8 + rand() * 50);
-    } else if (r < 0.95) {
-      status = "Alarm / Stopped";
-      duration = Math.floor(5 + rand() * 35);
+      duration = Math.floor(8 + rand() * 45);
     } else {
-      status = "Manual / MDI";
-      duration = Math.floor(4 + rand() * 18);
+      status = "Stopped";
+      duration = Math.floor(6 + rand() * 35);
     }
 
     let end = Math.min(totalMinutes, cursor + duration);
@@ -134,10 +105,10 @@ function generateDummySegments(seedStr: string, empty = false): StatusSegment[] 
       startMin: cursor,
       endMin: end,
       status,
-      program: `O${1000 + Math.floor(rand() * 8999)}`,
+      program: `O0${1000 + Math.floor(rand() * 8999)}`,
       alarmCode:
-        status === "Alarm / Stopped"
-          ? `AL-${100 + Math.floor(rand() * 400)}`
+        status === "Stopped" && rand() > 0.45
+          ? `HAAS AL-${101 + Math.floor(rand() * 890)}`
           : undefined,
     });
 
@@ -174,7 +145,6 @@ export default function MachineStatusLineGraphPage() {
   const { fonts, colors, mode } = useTheme();
 
   // Top Filter States
-  const [controller, setController] = useState<ControllerType>("Fanuc");
   const [activeShift, setActiveShift] = useState<ShiftOption>("DayOverall");
   const [fromDate, setFromDate] = useState("2026-10-23");
   const [fromTime, setFromTime] = useState("06:00");
@@ -185,13 +155,9 @@ export default function MachineStatusLineGraphPage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [multiSelectMode, setMultiSelectMode] = useState(true);
-  const [selectedIds, setSelectedIds] = useState<string[]>([
-    "COS-9439001",
-    "COS-9439002",
-    "DNM-9421001",
-    "DNM-9421002",
-    "DNM-9421003",
-  ]);
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    HAAS_MACHINES.slice(0, 7).map((m) => m.id)
+  );
 
   // Zoom & Pan Viewport State (in minutes from 0 to 1440)
   const TOTAL_MINUTES = 1440;
@@ -207,6 +173,7 @@ export default function MachineStatusLineGraphPage() {
   // Hover Tooltip State
   const [hoveredInfo, setHoveredInfo] = useState<{
     machineId: string;
+    model: string;
     segment: StatusSegment;
     x: number;
     y: number;
@@ -214,46 +181,33 @@ export default function MachineStatusLineGraphPage() {
 
   const chartAreaRef = useRef<HTMLDivElement | null>(null);
 
-  // Build All Machines Dataset
+  // Build All HAAS Machines Dataset
   const allMachines: MachineRow[] = useMemo(() => {
-    const list =
-      controller === "Fanuc" ? FANUC_MACHINES : HEIDENHAIN_MACHINES;
-    return list.map((id) => ({
-      id,
-      controller,
-      segments: generateDummySegments(
-        `${id}-${fromDate}-${activeShift}`,
-        id === "COS-9439001"
-      ),
+    return HAAS_MACHINES.map((m) => ({
+      id: m.id,
+      model: m.model,
+      segments: generateDummySegments(`${m.id}-${fromDate}-${activeShift}`),
     }));
-  }, [controller, fromDate, activeShift]);
-
-  const handleControllerSwitch = (nextCtrl: ControllerType) => {
-    setController(nextCtrl);
-    const list =
-      nextCtrl === "Fanuc" ? FANUC_MACHINES : HEIDENHAIN_MACHINES;
-    setSelectedIds(list.slice(0, 5));
-    setSearchQuery("");
-  };
+  }, [fromDate, activeShift]);
 
   const handleShiftChange = (shift: ShiftOption) => {
     setActiveShift(shift);
     if (shift === "Shift 1") {
       setFromTime("06:00");
       setToDate(fromDate);
-      setToTime("14:00");
+      setToTime("14:30");
     } else if (shift === "Shift 2") {
-      setFromTime("14:00");
+      setFromTime("14:30");
       setToDate(fromDate);
-      setToTime("22:00");
+      setToTime("23:00");
     } else if (shift === "Shift 3") {
-      setFromTime("22:00");
+      setFromTime("23:00");
       setToDate("2026-10-24");
       setToTime("06:00");
     } else if (shift === "General Shift") {
       setFromTime("08:30");
       setToDate(fromDate);
-      setToTime("17:30");
+      setToTime("17:00");
     } else {
       setFromTime("06:00");
       setToDate("2026-10-24");
@@ -262,8 +216,11 @@ export default function MachineStatusLineGraphPage() {
   };
 
   const filteredSidebarMachines = useMemo(() => {
-    return allMachines.filter((m) =>
-      m.id.toLowerCase().includes(searchQuery.toLowerCase())
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return allMachines;
+    return allMachines.filter(
+      (m) =>
+        m.id.toLowerCase().includes(q) || m.model.toLowerCase().includes(q)
     );
   }, [allMachines, searchQuery]);
 
@@ -310,12 +267,6 @@ export default function MachineStatusLineGraphPage() {
     const nextSpan = Math.max(15, Math.min(TOTAL_MINUTES, viewSpan * factor));
     const nextStart = center - nextSpan * centerRatio;
     clampViewport(nextStart, nextStart + nextSpan);
-  };
-
-  const applyWindowPreset = (hours: number) => {
-    const targetSpan = Math.min(TOTAL_MINUTES, hours * 60);
-    const center = (viewStart + viewEnd) / 2;
-    clampViewport(center - targetSpan / 2, center + targetSpan / 2);
   };
 
   const resetZoom = () => {
@@ -389,6 +340,7 @@ export default function MachineStatusLineGraphPage() {
     const rows = [
       [
         "Machine ID",
+        "HAAS Model",
         "Controller",
         "Status",
         "Start Time",
@@ -402,7 +354,8 @@ export default function MachineStatusLineGraphPage() {
         const e = formatOffsetTime(fromDate, fromTime, seg.endMin, true).full;
         rows.push([
           m.id,
-          m.controller,
+          m.model,
+          "HAAS",
           seg.status,
           s,
           e,
@@ -416,7 +369,7 @@ export default function MachineStatusLineGraphPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${controller.toLowerCase()}_status_timeline_${fromDate}.csv`;
+    a.download = `haas_status_timeline_${fromDate}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -442,9 +395,9 @@ export default function MachineStatusLineGraphPage() {
   ).full;
 
   return (
-    <div className="w-full space-y-2 select-none">
+    <div className="w-full space-y-2 select-text">
       {/* =====================================================================
-          TOP FILTER CARD (Integrates seamlessly with Dashboard Layout & Theme)
+          TOP FILTER CARD
       ===================================================================== */}
       <div
         style={{
@@ -453,59 +406,29 @@ export default function MachineStatusLineGraphPage() {
         }}
         className="w-full border rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3"
       >
-        {/* Left: Page Title + Controller Switcher */}
+        {/* Left: Page Title + HAAS Badge */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2.5">
             <div className="h-9 w-9 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center shrink-0">
               <Layers className="h-5 w-5 text-sky-500" />
             </div>
-            <h1
-              style={{ fontSize: fonts.lg, color: colors.textPrimary }}
-              className="font-bold tracking-tight"
-            >
-              Machine Status Line Graph
-            </h1>
+            <div>
+              <h1
+                style={{ fontSize: fonts.lg, color: colors.textPrimary }}
+                className="font-bold tracking-tight leading-tight"
+              >
+                HAAS Machine Status Line Graph
+              </h1>
+            </div>
           </div>
 
-          <div
-            style={{
-              backgroundColor: colors.bgPrimary,
-              borderColor: colors.border,
-            }}
-            className="flex items-center border rounded-xl p-1"
+          <span
+            style={{ fontSize: fonts.xs }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500 text-white font-bold shadow-sm"
           >
-            <button
-              onClick={() => handleControllerSwitch("Fanuc")}
-              style={{
-                fontSize: fonts.xs,
-                color: controller === "Fanuc" ? "#ffffff" : colors.textSecondary,
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition cursor-pointer ${
-                controller === "Fanuc"
-                  ? "bg-sky-500 shadow-sm"
-                  : "hover:opacity-80"
-              }`}
-            >
-              <Zap className="h-3.5 w-3.5" />
-              <span>Fanuc</span>
-            </button>
-            <button
-              onClick={() => handleControllerSwitch("Heidenhain")}
-              style={{
-                fontSize: fonts.xs,
-                color:
-                  controller === "Heidenhain" ? "#ffffff" : colors.textSecondary,
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition cursor-pointer ${
-                controller === "Heidenhain"
-                  ? "bg-sky-500 shadow-sm"
-                  : "hover:opacity-80"
-              }`}
-            >
-              <Settings className="h-3.5 w-3.5" />
-              <span>Heidenhain</span>
-            </button>
-          </div>
+            <Cpu className="h-3.5 w-3.5" />
+            <span>HAAS CNC</span>
+          </span>
         </div>
 
         {/* Center: Shift Selector Pills */}
@@ -641,10 +564,10 @@ export default function MachineStatusLineGraphPage() {
       </div>
 
       {/* =====================================================================
-          MAIN WORKSPACE: LEFT MACHINE SELECTOR + RIGHT TIMELINE CARD
+          MAIN WORKSPACE: LEFT HAAS MACHINE SELECTOR + RIGHT TIMELINE CARD
       ===================================================================== */}
       <div className="flex flex-col lg:flex-row gap-2 w-full">
-        {/* LEFT SIDEBAR: MACHINE SELECTION CARD */}
+        {/* LEFT SIDEBAR: HAAS MACHINE SELECTION CARD */}
         <aside
           style={{
             backgroundColor: colors.bgCard,
@@ -667,7 +590,7 @@ export default function MachineStatusLineGraphPage() {
                     style={{ fontSize: fonts.xs, color: colors.textPrimary }}
                     className="font-extrabold uppercase tracking-wider leading-tight"
                   >
-                    {controller.toUpperCase()}
+                    HAAS
                     <br />
                     MACHINES
                   </span>
@@ -701,7 +624,7 @@ export default function MachineStatusLineGraphPage() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={`Search ${controller} machines...`}
+                    placeholder="Search HAAS machines..."
                     style={{
                       backgroundColor: colors.bgPrimary,
                       borderColor: colors.border,
@@ -748,8 +671,8 @@ export default function MachineStatusLineGraphPage() {
                 </div>
               </div>
 
-              {/* Scrollable Machine List */}
-              <div className="max-h-[480px] overflow-y-auto px-3 pb-3 space-y-1.5">
+              {/* Scrollable HAAS Machine List */}
+              <div className="max-h-[540px] overflow-y-auto px-3 pb-3 space-y-1.5">
                 {filteredSidebarMachines.map((m) => {
                   const checked = selectedIds.includes(m.id);
                   return (
@@ -794,7 +717,7 @@ export default function MachineStatusLineGraphPage() {
                   borderColor: colors.border,
                 }}
                 className="p-1.5 rounded-lg border text-sky-500 hover:opacity-80 cursor-pointer"
-                title="Expand Machine List"
+                title="Expand HAAS Machine List"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -802,7 +725,7 @@ export default function MachineStatusLineGraphPage() {
                 style={{ color: colors.textMuted }}
                 className="lg:[writing-mode:vertical-rl] lg:rotate-180 text-[11px] font-bold tracking-widest uppercase lg:mt-2"
               >
-                {controller} Machines ({selectedIds.length})
+                HAAS Machines ({selectedIds.length})
               </span>
             </div>
           )}
@@ -814,115 +737,89 @@ export default function MachineStatusLineGraphPage() {
             backgroundColor: colors.bgCard,
             borderColor: colors.border,
           }}
-          className="flex-1 border rounded-2xl p-4 flex flex-col justify-between overflow-hidden"
+          className="flex-1 border rounded-2xl p-3 flex flex-col justify-between overflow-hidden"
         >
-          {/* Graph Header & Zoom Controls */}
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2
-                  style={{ fontSize: fonts.base, color: colors.textPrimary }}
-                  className="font-extrabold uppercase tracking-wider"
-                >
-                  {controller.toUpperCase()} STATUS LINE GRAPH
-                </h2>
-                <span
-                  style={{ fontSize: fonts.xs }}
-                  className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-500 font-bold"
-                >
-                  {activeMachines.length} Machines Active
-                </span>
+          {/* Compact Graph Header & Zoom Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2
+                style={{ fontSize: fonts.base, color: colors.textPrimary }}
+                className="font-extrabold uppercase tracking-wider"
+              >
+                HAAS STATUS LINE GRAPH
+              </h2>
+              <span
+                style={{ fontSize: fonts.xs }}
+                className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-500 font-bold"
+              >
+                {activeMachines.length} Machines Active
+              </span>
 
-                {/* Status Legend */}
-                <div
-                  style={{ fontSize: "11px", color: colors.textSecondary }}
-                  className="hidden 2xl:flex items-center gap-3 ml-3"
-                >
-                  {(Object.keys(STATUS_COLORS) as MachineStatusType[]).map(
-                    (st) => (
-                      <span
-                        key={st}
-                        className="inline-flex items-center gap-1.5 font-medium"
-                      >
-                        <span
-                          style={{ backgroundColor: STATUS_COLORS[st] }}
-                          className="h-2.5 w-2.5 rounded-sm"
-                        />
-                        <span>{st}</span>
-                      </span>
-                    )
-                  )}
-                </div>
-              </div>
-
-              {/* Time Window Presets & Zoom Buttons */}
-              <div className="flex items-center gap-2">
-                <div
-                  style={{
-                    backgroundColor: colors.bgPrimary,
-                    borderColor: colors.border,
-                    fontSize: fonts.xs,
-                  }}
-                  className="flex items-center border rounded-xl p-0.5"
-                >
-                  {[1, 2, 4, 8].map((hr) => (
-                    <button
-                      key={hr}
-                      onClick={() => applyWindowPreset(hr)}
-                      style={{ color: colors.textSecondary }}
-                      className="px-2.5 py-1 rounded-lg hover:bg-slate-500/10 font-bold cursor-pointer"
+              {/* Status Legend (Running, Stopped, Idle only) */}
+              <div
+                style={{ fontSize: "12px", color: colors.textSecondary }}
+                className="flex items-center gap-3.5 ml-2"
+              >
+                {(["Running", "Idle", "Stopped"] as MachineStatusType[]).map(
+                  (st) => (
+                    <span
+                      key={st}
+                      className="inline-flex items-center gap-1.5 font-semibold"
                     >
-                      {hr}h
-                    </button>
-                  ))}
-                </div>
-
-                <div
-                  style={{
-                    backgroundColor: colors.bgPrimary,
-                    borderColor: colors.border,
-                    fontSize: fonts.xs,
-                  }}
-                  className="flex items-center gap-1 border rounded-xl px-2.5 py-1"
-                >
-                  <span
-                    style={{ color: colors.textMuted }}
-                    className="font-semibold"
-                  >
-                    Zoom:
-                  </span>
-                  <button
-                    onClick={() => applyZoomFactor(0.75)}
-                    style={{ color: colors.textSecondary }}
-                    className="p-1 rounded hover:bg-slate-500/10 cursor-pointer"
-                    title="Zoom In"
-                  >
-                    <ZoomIn className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="font-mono font-bold text-sky-500 min-w-[42px] text-center">
-                    {zoomPct}%
-                  </span>
-                  <button
-                    onClick={() => applyZoomFactor(1.33)}
-                    style={{ color: colors.textSecondary }}
-                    className="p-1 rounded hover:bg-slate-500/10 cursor-pointer"
-                    title="Zoom Out"
-                  >
-                    <ZoomOut className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={resetZoom}
-                    style={{ color: colors.textSecondary }}
-                    className="p-1 rounded hover:bg-slate-500/10 cursor-pointer"
-                    title="Reset Zoom"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+                      <span
+                        style={{ backgroundColor: STATUS_COLORS[st] }}
+                        className="h-2.5 w-2.5 rounded-sm"
+                      />
+                      <span>{st}</span>
+                    </span>
+                  )
+                )}
               </div>
             </div>
 
-            
+            {/* Zoom Controls Only */}
+            <div
+              style={{
+                backgroundColor: colors.bgPrimary,
+                borderColor: colors.border,
+                fontSize: fonts.xs,
+              }}
+              className="flex items-center gap-1 border rounded-xl px-2.5 py-1"
+            >
+              <span
+                style={{ color: colors.textMuted }}
+                className="font-semibold"
+              >
+                Zoom:
+              </span>
+              <button
+                onClick={() => applyZoomFactor(0.75)}
+                style={{ color: colors.textSecondary }}
+                className="p-1 rounded hover:bg-slate-500/10 cursor-pointer"
+                title="Zoom In"
+              >
+                <ZoomIn className="h-3.5 w-3.5" />
+              </button>
+              <span className="font-mono font-bold text-sky-500 min-w-[42px] text-center">
+                {zoomPct}%
+              </span>
+              <button
+                onClick={() => applyZoomFactor(1.33)}
+                style={{ color: colors.textSecondary }}
+                className="p-1 rounded hover:bg-slate-500/10 cursor-pointer"
+                title="Zoom Out"
+              >
+                <ZoomOut className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={resetZoom}
+                style={{ color: colors.textSecondary }}
+                className="p-1 rounded hover:bg-slate-500/10 cursor-pointer"
+                title="Reset Zoom"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
 
           {/* Inner Plot Box */}
@@ -936,18 +833,18 @@ export default function MachineStatusLineGraphPage() {
             {/* Axis Titles Row */}
             <div
               style={{ color: colors.textMuted }}
-              className="flex items-center justify-between px-4 pt-3 pb-1 text-[11px] font-bold tracking-wider uppercase"
+              className="flex items-center justify-between px-4 pt-2 pb-0.5 text-[11px] font-bold tracking-wider uppercase"
             >
               <span>MACHINE NAME (Y)</span>
               <span>TIME (X)</span>
             </div>
 
             {/* Chart Plot Area */}
-            <div className="flex overflow-hidden px-4 pb-2 min-h-[340px]">
+            <div className="flex overflow-hidden px-4 pb-2 min-h-[460px]">
               {/* Left Y-Axis Labels Column */}
               <div
                 style={{ borderColor: colors.border }}
-                className="w-28 shrink-0 flex flex-col justify-around py-2 pr-3 border-r"
+                className="w-36 shrink-0 flex flex-col justify-around py-1.5 pr-3 border-r"
               >
                 {activeMachines.length === 0 ? (
                   <span
@@ -963,7 +860,7 @@ export default function MachineStatusLineGraphPage() {
                         fontSize: fonts.xs,
                         color: colors.textPrimary,
                       }}
-                      className="h-10 flex items-center justify-end font-mono font-extrabold"
+                      className="h-12 flex items-center justify-end font-mono font-extrabold whitespace-nowrap"
                     >
                       {m.id}
                     </div>
@@ -983,7 +880,7 @@ export default function MachineStatusLineGraphPage() {
                 }}
                 onDoubleClick={() => applyZoomFactor(0.6)}
                 style={{ borderColor: colors.border }}
-                className={`flex-1 relative flex flex-col justify-around py-2 overflow-hidden border-b ${
+                className={`flex-1 relative flex flex-col justify-around py-1.5 overflow-hidden border-b ${
                   isDragging ? "cursor-grabbing" : "cursor-grab"
                 }`}
               >
@@ -1008,13 +905,13 @@ export default function MachineStatusLineGraphPage() {
                     style={{ fontSize: fonts.xs, color: colors.textMuted }}
                     className="flex-1 flex items-center justify-center"
                   >
-                    Select one or more machines from the left sidebar to render timeline bars.
+                    Select one or more HAAS machines from the left sidebar to render timeline bars.
                   </div>
                 ) : (
                   activeMachines.map((machine) => (
                     <div
                       key={machine.id}
-                      className="h-10 w-full relative flex items-center"
+                      className="h-12 w-full relative flex items-center"
                     >
                       {/* Horizontal Center Guide Line */}
                       <div
@@ -1040,6 +937,7 @@ export default function MachineStatusLineGraphPage() {
                             onMouseEnter={(e) =>
                               setHoveredInfo({
                                 machineId: machine.id,
+                                model: machine.model,
                                 segment: seg,
                                 x: e.clientX,
                                 y: e.clientY,
@@ -1058,7 +956,7 @@ export default function MachineStatusLineGraphPage() {
                               width: `${Math.max(widthPct, 0.15)}%`,
                               backgroundColor: STATUS_COLORS[seg.status],
                             }}
-                            className="absolute h-8 transition-opacity hover:brightness-110"
+                            className="absolute h-9 transition-opacity hover:brightness-110"
                           />
                         );
                       })}
@@ -1069,8 +967,8 @@ export default function MachineStatusLineGraphPage() {
             </div>
 
             {/* X-Axis Time & Date Labels */}
-            <div className="flex px-4 pb-3">
-              <div className="w-28 shrink-0" />
+            <div className="flex px-4 pb-2.5">
+              <div className="w-36 shrink-0" />
               <div className="flex-1 relative h-8">
                 {xAxisTicks.map((tickMin) => {
                   const leftPct = ((tickMin - viewStart) / viewSpan) * 100;
@@ -1098,7 +996,7 @@ export default function MachineStatusLineGraphPage() {
           </div>
 
           {/* Bottom Full-Range & Zoom-Range Footer + Scrubber Bar */}
-          <div className="mt-3 space-y-1.5">
+          <div className="mt-2 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between text-[11px] font-mono">
               <span style={{ color: colors.textMuted }}>
                 Full: {fullStartLabel}
@@ -1135,7 +1033,7 @@ export default function MachineStatusLineGraphPage() {
         <div
           style={{
             left: Math.min(
-              typeof window !== "undefined" ? window.innerWidth - 230 : 800,
+              typeof window !== "undefined" ? window.innerWidth - 240 : 800,
               hoveredInfo.x + 14
             ),
             top: Math.max(12, hoveredInfo.y - 85),
