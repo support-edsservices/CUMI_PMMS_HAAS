@@ -413,7 +413,7 @@ export default function DailyReportPage() {
                 <Cpu style={{ color: colors.accent }} className="h-4 w-4" />
               </div>
               <p
-                style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+                style={{ fontSize: fonts["xl"], color: colors.textPrimary }}
                 className="font-extrabold mt-1"
               >
                 {thresholdCounts.total}{" "}
@@ -446,7 +446,7 @@ export default function DailyReportPage() {
                 <AlertTriangle className="h-4 w-4 text-rose-500" />
               </div>
               <p
-                style={{ fontSize: fonts["2xl"] }}
+                style={{ fontSize: fonts["xl"] }}
                 className="font-extrabold text-rose-500 mt-1"
               >
                 {thresholdCounts.red}{" "}
@@ -454,7 +454,7 @@ export default function DailyReportPage() {
                   style={{ fontSize: fonts.xs, color: colors.textMuted }}
                   className="font-normal"
                 >
-                  Units
+                  Machines
                 </span>
               </p>
             </button>
@@ -479,7 +479,7 @@ export default function DailyReportPage() {
                 <Clock className="h-4 w-4 text-amber-500" />
               </div>
               <p
-                style={{ fontSize: fonts["2xl"] }}
+                style={{ fontSize: fonts["xl"] }}
                 className="font-extrabold text-amber-500 mt-1"
               >
                 {thresholdCounts.yellow}{" "}
@@ -487,7 +487,7 @@ export default function DailyReportPage() {
                   style={{ fontSize: fonts.xs, color: colors.textMuted }}
                   className="font-normal"
                 >
-                  Units
+                  Machines
                 </span>
               </p>
             </button>
@@ -512,7 +512,7 @@ export default function DailyReportPage() {
                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
               </div>
               <p
-                style={{ fontSize: fonts["2xl"] }}
+                style={{ fontSize: fonts["xl"] }}
                 className="font-extrabold text-emerald-500 mt-1"
               >
                 {thresholdCounts.green}{" "}
@@ -520,7 +520,7 @@ export default function DailyReportPage() {
                   style={{ fontSize: fonts.xs, color: colors.textMuted }}
                   className="font-normal"
                 >
-                  Units
+                  Machines
                 </span>
               </p>
             </button>
