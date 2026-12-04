@@ -384,39 +384,25 @@ export default function MachineWiseInspectorPage() {
     );
   }, [activeMachineData, selectedSlNo, machines, filteredMachines]);
 
-  const allFleetAlarms = useMemo(
-    () =>
-      machines.flatMap((m) =>
-        m.alarms.map((a) => ({
-          time: a.timeShort,
-          machine: m.id,
-          sl_no: m.sl_no,
-          deviceName: m.displayName || m.machineName || m.id,
-          alarm: a.title,
-          status:
-            a.severity === "INFO" ? ("Cleared" as const) : ("Active" as const),
-          fullTimestamp: a.timestamp,
-          alarmNumber: a.alarmNumber,
-          description: a.description,
-        }))
-      ),
-    [machines]
-  );
-
   const alarmTableRows = useMemo(() => {
     if (!activeMachine) return [];
-    const machineRows = activeMachine.alarms.map((a) => ({
+    const deviceName =
+      activeMachine.displayName ||
+      activeMachine.machineName ||
+      activeMachine.id;
+
+    return activeMachine.alarms.map((a) => ({
       time: a.timeShort,
       machine: activeMachine.id,
+      sl_no: activeMachine.sl_no,
+      deviceName,
       alarm: a.title,
       status: a.severity === "INFO" ? ("Cleared" as const) : ("Active" as const),
       fullTimestamp: a.timestamp,
       alarmNumber: a.alarmNumber,
       description: a.description,
     }));
-
-    return machineRows.length > 0 ? machineRows : allFleetAlarms;
-  }, [activeMachine, allFleetAlarms]);
+  }, [activeMachine]);
 
   // Today's run-status timeline (Running / Idle / Stopped)
   const timeline = useMemo(() => {
@@ -507,7 +493,7 @@ export default function MachineWiseInspectorPage() {
     { label: "This Cycle", val: `${thisCycleMin} min`, color: "#06b6d4" },
     { label: "Last Cycle", val: `${lastCycleMin} min`, color: "#8b5cf6" },
     { label: "Remaining", val: `${remCycleMin} min`, color: "#f59e0b" },
-    { label: "Accumulated", val: `${accCycleMin} min`, color: "#10b981" },
+    // { label: "Accumulated", val: `${accCycleMin} min`, color: "#10b981" },
   ];
 
   // Servo Axis Load & Override Bars
@@ -746,10 +732,10 @@ export default function MachineWiseInspectorPage() {
       {/* =====================================================================
           ROW 2: 6 TOP STATS
       ===================================================================== */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 w-full">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-1 w-full">
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="border rounded-2xl p-4"
+          className="border rounded-2xl p-3"
         >
           <div className="flex items-center justify-between">
             <span
@@ -766,14 +752,12 @@ export default function MachineWiseInspectorPage() {
           >
             {activeMachine.status}
           </p>
-          <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            MTConnect: {mtRunStatus}
-          </p>
+          
         </div>
 
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="border rounded-2xl p-4"
+          className="border rounded-2xl p-3"
         >
           <div className="flex items-center justify-between">
             <span
@@ -790,14 +774,12 @@ export default function MachineWiseInspectorPage() {
           >
             {activeMachine.controllerMode}
           </p>
-          <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            {activeMachine.program}
-          </p>
+          
         </div>
 
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="border rounded-2xl p-4"
+          className="border rounded-2xl p-3"
         >
           <div className="flex items-center justify-between">
             <span
@@ -814,14 +796,12 @@ export default function MachineWiseInspectorPage() {
           >
             {activeMachine.accumulatedTimeHrs.toFixed(1)} hrs
           </p>
-          <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            Accumulated Spindle
-          </p>
+          
         </div>
 
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="border rounded-2xl p-4"
+          className="border rounded-2xl p-3"
         >
           <div className="flex items-center justify-between">
             <span
@@ -838,9 +818,7 @@ export default function MachineWiseInspectorPage() {
           >
             {activeMachine.machineRunTimeHrs.toFixed(1)} hrs
           </p>
-          <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            M30 Parts: {activeMachine.m30Counter}
-          </p>
+         
         </div>
 
         <div
@@ -849,7 +827,7 @@ export default function MachineWiseInspectorPage() {
             borderColor:
               activeMachine.alarms.length > 0 ? "#f43f5e" : colors.border,
           }}
-          className="border rounded-2xl p-4"
+          className="border rounded-2xl p-3"
         >
           <div className="flex items-center justify-between">
             <span
@@ -872,14 +850,12 @@ export default function MachineWiseInspectorPage() {
           >
             {activeMachine.alarms.length}
           </p>
-          <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            Currently Unresolved
-          </p>
+          
         </div>
 
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="border rounded-2xl p-4"
+          className="border rounded-2xl p-3"
         >
           <div className="flex items-center justify-between">
             <span
@@ -896,9 +872,7 @@ export default function MachineWiseInspectorPage() {
           >
             {activeMachine.todayTotalAlarms}
           </p>
-          <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-            Condition: {activeMachine.machineCondition}
-          </p>
+          
         </div>
       </div>
 
@@ -909,7 +883,7 @@ export default function MachineWiseInspectorPage() {
         {/* Column 1 (4 cols): Compact Spindle Gauge + XYZ Axis Position (horizontal) */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="xl:col-span-4 border rounded-2xl p-5 flex flex-col gap-3"
+          className="xl:col-span-4 border rounded-2xl p-4 flex flex-col gap-3"
         >
           <div className="flex items-center gap-2">
             <Gauge style={{ color: colors.accent }} className="h-5 w-5" />
@@ -1086,7 +1060,7 @@ export default function MachineWiseInspectorPage() {
         {/* Column 2 (4 cols): Servo Axis Load & Override Diagram */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="xl:col-span-4 border rounded-2xl p-5 flex flex-col justify-between"
+          className="xl:col-span-4 border rounded-2xl p-4 flex flex-col justify-between"
         >
           <h2
             style={{ fontSize: fonts.sm, color: colors.textPrimary }}
@@ -1136,7 +1110,7 @@ export default function MachineWiseInspectorPage() {
         {/* Column 3 (4 cols): Run Status Timeline – Today */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="xl:col-span-4 border rounded-2xl p-5 flex flex-col gap-4"
+          className="xl:col-span-4 border rounded-2xl p-4 flex flex-col gap-4"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2">
@@ -1207,9 +1181,9 @@ export default function MachineWiseInspectorPage() {
                   >
                     {fmtDuration(ms)}
                   </p>
-                  <p style={{ fontSize: fonts.xs, color: laneColor(lane) }}>
+                  {/* <p style={{ fontSize: fonts.xs, color: laneColor(lane) }}>
                     {pct}%
-                  </p>
+                  </p> */}
                 </div>
               );
             })}
@@ -1334,22 +1308,6 @@ export default function MachineWiseInspectorPage() {
               </div>
             </div>
           )}
-
-          {/* Footer */}
-          <div
-            style={{ fontSize: fonts.xs, color: colors.textMuted }}
-            className="flex items-center justify-between"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-0.5 bg-rose-500 rounded-full" />
-              Now {fmtClock(Date.now())}
-            </span>
-            <span>
-              {timeline.source === "server"
-                ? "Source: machine history"
-                : "Source: live session log"}
-            </span>
-          </div>
         </div>
       </div>
 
@@ -1360,7 +1318,7 @@ export default function MachineWiseInspectorPage() {
         {/* Left (6 cols): Machine Overview with Cycle Time Details on the right */}
         <div
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="xl:col-span-6 border rounded-2xl p-5 flex flex-col gap-4"
+          className="xl:col-span-6 border rounded-2xl p-4 flex flex-col gap-1"
         >
           <div className="flex items-center gap-2">
             <Box style={{ color: colors.accent }} className="h-5 w-5" />
@@ -1401,7 +1359,7 @@ export default function MachineWiseInspectorPage() {
 
             <div
               style={{ borderColor: colors.border }}
-              className="w-full md:w-64 shrink-0 md:border-l md:pl-6 space-y-2.5"
+              className="w-full md:w-80 shrink-0 md:border-l md:pl-6 space-y-2.5"
             >
               <div className="flex items-center gap-2">
                 <Timer style={{ color: colors.accent }} className="h-4 w-4" />
@@ -1413,7 +1371,7 @@ export default function MachineWiseInspectorPage() {
                 </h3>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-1">
                 {cycleRows.map((row) => (
                   <div
                     key={row.label}
@@ -1496,9 +1454,7 @@ export default function MachineWiseInspectorPage() {
                   style={{ fontSize: fonts.base, color: colors.textPrimary }}
                   className="font-bold"
                 >
-                  {activeMachine.alarms.length > 0
-                    ? `${activeMachine.id} Active Alarms`
-                    : "Shop-Floor Active Alarms"}
+                  {activeMachine.id} Active Alarms
                 </h2>
               </div>
 
@@ -1517,7 +1473,7 @@ export default function MachineWiseInspectorPage() {
                 style={{ fontSize: fonts.xs, color: colors.textMuted }}
                 className="py-8 text-center"
               >
-                No active alarms reported.
+                No active alarms reported for {activeMachine.id}.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1619,10 +1575,11 @@ export default function MachineWiseInspectorPage() {
                     style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
                     className="font-bold"
                   >
-                    Complete Fleet Alarms & Diagnostics
+                    {activeMachine.id} Alarms & Diagnostics
                   </h2>
                   <p style={{ fontSize: fonts.xs, color: colors.textMuted }}>
-                    All active MTConnect alarms across the shop floor
+                    All active MTConnect alarms for {activeMachine.id} –{" "}
+                    {masterDisplayLabel}
                   </p>
                 </div>
               </div>
@@ -1643,115 +1600,129 @@ export default function MachineWiseInspectorPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-6">
-              <div
-                style={{
-                  backgroundColor: colors.bgPrimary,
-                  borderColor: colors.border,
-                }}
-                className="border rounded-xl overflow-x-auto"
-              >
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr
-                      style={{ borderColor: colors.border }}
-                      className="border-b"
-                    >
-                      {[
-                        "Timestamp",
-                        "Machine",
-                        "SL_NO",
-                        "Alarm #",
-                        "Alarm Title",
-                        "Diagnostic Details",
-                        "Status",
-                      ].map((h) => (
-                        <th
-                          key={h}
-                          style={{
-                            fontSize: fonts.xs,
-                            color: colors.textMuted,
-                          }}
-                          className="p-4 uppercase font-bold"
-                        >
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {allFleetAlarms.map((item, i) => (
+              {alarmTableRows.length === 0 ? (
+                <div
+                  style={{
+                    backgroundColor: colors.bgPrimary,
+                    borderColor: colors.border,
+                    fontSize: fonts.sm,
+                    color: colors.textMuted,
+                  }}
+                  className="border rounded-xl p-10 text-center font-semibold"
+                >
+                  No active alarms reported for {activeMachine.id}.
+                </div>
+              ) : (
+                <div
+                  style={{
+                    backgroundColor: colors.bgPrimary,
+                    borderColor: colors.border,
+                  }}
+                  className="border rounded-xl overflow-x-auto"
+                >
+                  <table className="w-full text-left border-collapse">
+                    <thead>
                       <tr
-                        key={i}
                         style={{ borderColor: colors.border }}
-                        className="border-b last:border-none"
+                        className="border-b"
                       >
-                        <td
-                          style={{
-                            fontSize: fonts.xs,
-                            color: colors.textMuted,
-                          }}
-                          className="p-4 font-mono whitespace-nowrap"
-                        >
-                          {item.fullTimestamp}
-                        </td>
-                        <td
-                          style={{ fontSize: fonts.sm, color: colors.accent }}
-                          className="p-4 font-extrabold whitespace-nowrap"
-                        >
-                          {item.machine} ({item.deviceName})
-                        </td>
-                        <td
-                          style={{
-                            fontSize: fonts.xs,
-                            color: colors.textSecondary,
-                          }}
-                          className="p-4 font-mono"
-                        >
-                          {item.sl_no}
-                        </td>
-                        <td
-                          style={{
-                            fontSize: fonts.xs,
-                            color: colors.textPrimary,
-                          }}
-                          className="p-4 font-mono font-bold"
-                        >
-                          #{item.alarmNumber}
-                        </td>
-                        <td
-                          style={{
-                            fontSize: fonts.sm,
-                            color: colors.textPrimary,
-                          }}
-                          className="p-4 font-bold"
-                        >
-                          {item.alarm}
-                        </td>
-                        <td
-                          style={{
-                            fontSize: fonts.sm,
-                            color: colors.textSecondary,
-                          }}
-                          className="p-4"
-                        >
-                          {item.description}
-                        </td>
-                        <td style={{ fontSize: fonts.xs }} className="p-4">
-                          <span
-                            className={`px-3 py-1 rounded-full font-bold text-white ${
-                              item.status === "Active"
-                                ? "bg-rose-600"
-                                : "bg-emerald-600"
-                            }`}
+                        {[
+                          "Timestamp",
+                          "Machine",
+                          "SL_NO",
+                          "Alarm #",
+                          "Alarm Title",
+                          "Diagnostic Details",
+                          "Status",
+                        ].map((h) => (
+                          <th
+                            key={h}
+                            style={{
+                              fontSize: fonts.xs,
+                              color: colors.textMuted,
+                            }}
+                            className="p-4 uppercase font-bold"
                           >
-                            {item.status}
-                          </span>
-                        </td>
+                            {h}
+                          </th>
+                        ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {alarmTableRows.map((item, i) => (
+                        <tr
+                          key={`${item.machine}-${item.alarmNumber}-${i}`}
+                          style={{ borderColor: colors.border }}
+                          className="border-b last:border-none"
+                        >
+                          <td
+                            style={{
+                              fontSize: fonts.xs,
+                              color: colors.textMuted,
+                            }}
+                            className="p-4 font-mono whitespace-nowrap"
+                          >
+                            {item.fullTimestamp}
+                          </td>
+                          <td
+                            style={{ fontSize: fonts.sm, color: colors.accent }}
+                            className="p-4 font-extrabold whitespace-nowrap"
+                          >
+                            {item.machine} ({item.deviceName})
+                          </td>
+                          <td
+                            style={{
+                              fontSize: fonts.xs,
+                              color: colors.textSecondary,
+                            }}
+                            className="p-4 font-mono"
+                          >
+                            {item.sl_no}
+                          </td>
+                          <td
+                            style={{
+                              fontSize: fonts.xs,
+                              color: colors.textPrimary,
+                            }}
+                            className="p-4 font-mono font-bold"
+                          >
+                            #{item.alarmNumber}
+                          </td>
+                          <td
+                            style={{
+                              fontSize: fonts.sm,
+                              color: colors.textPrimary,
+                            }}
+                            className="p-4 font-bold"
+                          >
+                            {item.alarm}
+                          </td>
+                          <td
+                            style={{
+                              fontSize: fonts.sm,
+                              color: colors.textSecondary,
+                            }}
+                            className="p-4"
+                          >
+                            {item.description}
+                          </td>
+                          <td style={{ fontSize: fonts.xs }} className="p-4">
+                            <span
+                              className={`px-3 py-1 rounded-full font-bold text-white ${
+                                item.status === "Active"
+                                  ? "bg-rose-600"
+                                  : "bg-emerald-600"
+                              }`}
+                            >
+                              {item.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </div>
         </div>
