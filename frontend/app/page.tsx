@@ -8,7 +8,6 @@ import {
   AlertTriangle,
   Monitor,
   Bell,
-  BarChart3,
   X,
   ArrowRight,
   Info,
@@ -246,6 +245,66 @@ export default function FirstPageCommandDashboard() {
       color: "#00e676",
     };
 
+  // KPI cards (count + percentage)
+  const kpiCards = [
+    {
+      key: "Total",
+      label: "Total Machines",
+      count: totalCount,
+      pct: totalCount > 0 ? 100 : 0,
+      bg:
+        mode === "dark"
+          ? "linear-gradient(135deg, #0d3b73 0%, #092142 100%)"
+          : "linear-gradient(135deg, #dbeafe 0%, #eff6ff 100%)",
+      border: "rgba(59, 130, 246, 0.55)",
+      pctColor: "#3b82f6",
+      iconWrap: "bg-blue-500/25 border-blue-400/40",
+      icon: <Cpu className="h-5 w-5 text-blue-400" />,
+    },
+    {
+      key: "Running",
+      label: "Running",
+      count: runningCount,
+      pct: calcPct(runningCount),
+      bg:
+        mode === "dark"
+          ? "linear-gradient(135deg, #074a34 0%, #05291d 100%)"
+          : "linear-gradient(135deg, #bbf7d0 0%, #dcfce7 100%)",
+      border: "rgba(0, 230, 118, 0.55)",
+      pctColor: mode === "dark" ? "#00e676" : "#059669",
+      iconWrap: "bg-[#00e676]/25 border-[#00e676]/45",
+      icon: <Play className="h-5 w-5 text-[#00e676] fill-[#00e676]" />,
+    },
+    {
+      key: "Idle",
+      label: "Idle",
+      count: idleCount,
+      pct: calcPct(idleCount),
+      bg:
+        mode === "dark"
+          ? "linear-gradient(135deg, #573607 0%, #2e1b04 100%)"
+          : "linear-gradient(135deg, #fef08a 0%, #fef9c3 100%)",
+      border: "rgba(255, 202, 40, 0.55)",
+      pctColor: mode === "dark" ? "#ffca28" : "#b45309",
+      iconWrap: "bg-[#ffca28]/25 border-[#ffca28]/45",
+      icon: <Pause className="h-5 w-5 text-[#ffca28] fill-[#ffca28]" />,
+    },
+    {
+      key: "Stopped",
+      label: "Stopped",
+      count: stoppedCount,
+      pct: calcPct(stoppedCount),
+      bg:
+        mode === "dark"
+          ? "linear-gradient(135deg, #630f1e 0%, #330710 100%)"
+          : "linear-gradient(135deg, #fecdd3 0%, #ffe4e6 100%)",
+      border: "rgba(255, 46, 46, 0.55)",
+      pctColor: mode === "dark" ? "#ff4d4d" : "#dc2626",
+      iconWrap: "bg-[#ff2e2e]/25 border-[#ff2e2e]/45",
+      icon: <AlertTriangle className="h-5 w-5 text-[#ff4d4d]" />,
+    },
+  ];
+
   // All active alarms across every machine (independent of the selected machine)
   const allActiveAlarms = machines.flatMap((m) =>
     m.alarms.map((a) => ({ ...a, machineId: m.id, sl_no: m.sl_no }))
@@ -445,156 +504,65 @@ export default function FirstPageCommandDashboard() {
       )}
 
       {/* =====================================================================
-          ROW 1: COMPACT HEADER KPI STRIP (4 Status Cards + Percentage Donut)
+          ROW 1: COMPACT HEADER KPI STRIP (4 Status Cards + Donut only)
       ===================================================================== */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 w-full shrink-0">
-        {/* Left 8 Columns: 4 Compact Gradient KPI Cards */}
+        {/* Left 9 Columns: 4 KPI Cards with count + percentage */}
         <div
           style={{
             backgroundColor: colors.bgCard,
             borderColor: colors.border,
           }}
-          className="xl:col-span-8 border rounded-2xl p-2.5 grid grid-cols-2 lg:grid-cols-4 gap-2.5 items-center"
+          className="xl:col-span-9 border rounded-2xl p-2.5 grid grid-cols-2 lg:grid-cols-4 gap-2.5 items-center"
         >
-          {/* Total Machines */}
-          <div
-            onMouseEnter={() => setHoveredStatKey("Total")}
-            onMouseLeave={() => setHoveredStatKey(null)}
-            style={{
-              background:
-                mode === "dark"
-                  ? "linear-gradient(135deg, #0d3b73 0%, #092142 100%)"
-                  : "linear-gradient(135deg, #dbeafe 0%, #eff6ff 100%)",
-              borderColor: "rgba(59, 130, 246, 0.55)",
-            }}
-            className="border rounded-xl px-3.5 py-2.5 flex items-center gap-3 transition-transform hover:scale-[1.01]"
-          >
-            <div className="h-10 w-10 rounded-lg bg-blue-500/25 border border-blue-400/40 flex items-center justify-center shrink-0">
-              <Cpu className="h-5 w-5 text-blue-400" />
-            </div>
-            <div>
-              <p
-                style={{ fontSize: fonts.xs, color: colors.textSecondary }}
-                className="font-medium leading-none"
+          {kpiCards.map((card) => (
+            <div
+              key={card.key}
+              onMouseEnter={() => setHoveredStatKey(card.key)}
+              onMouseLeave={() => setHoveredStatKey(null)}
+              style={{ background: card.bg, borderColor: card.border }}
+              className="border rounded-xl px-3.5 py-2.5 flex items-center gap-3 transition-transform hover:scale-[1.01]"
+            >
+              <div
+                className={`h-10 w-10 rounded-lg border flex items-center justify-center shrink-0 ${card.iconWrap}`}
               >
-                Total Machines
-              </p>
-              <p
-                style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
-                className="font-extrabold leading-tight mt-0.5"
-              >
-                {totalCount}
-              </p>
+                {card.icon}
+              </div>
+              <div className="min-w-0">
+                <p
+                  style={{ fontSize: fonts.xs, color: colors.textSecondary }}
+                  className="font-medium leading-none"
+                >
+                  {card.label}
+                </p>
+                <div className="flex items-baseline gap-2 mt-0.5">
+                  <p
+                    style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+                    className="font-extrabold leading-tight"
+                  >
+                    {card.count}
+                  </p>
+                  <span
+                    style={{ fontSize: fonts.sm, color: card.pctColor }}
+                    className="font-bold"
+                  >
+                    {card.pct}%
+                  </span>
+                </div>
+              </div>
             </div>
-          </div>
-
-          {/* Running */}
-          <div
-            onMouseEnter={() => setHoveredStatKey("Running")}
-            onMouseLeave={() => setHoveredStatKey(null)}
-            style={{
-              background:
-                mode === "dark"
-                  ? "linear-gradient(135deg, #074a34 0%, #05291d 100%)"
-                  : "linear-gradient(135deg, #bbf7d0 0%, #dcfce7 100%)",
-              borderColor: "rgba(0, 230, 118, 0.55)",
-            }}
-            className="border rounded-xl px-3.5 py-2.5 flex items-center gap-3 transition-transform hover:scale-[1.01]"
-          >
-            <div className="h-10 w-10 rounded-lg bg-[#00e676]/25 border border-[#00e676]/45 flex items-center justify-center shrink-0">
-              <Play className="h-5 w-5 text-[#00e676] fill-[#00e676]" />
-            </div>
-            <div>
-              <p
-                style={{ fontSize: fonts.xs, color: colors.textSecondary }}
-                className="font-medium leading-none"
-              >
-                Running
-              </p>
-              <p
-                style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
-                className="font-extrabold leading-tight mt-0.5"
-              >
-                {runningCount}
-              </p>
-            </div>
-          </div>
-
-          {/* Idle */}
-          <div
-            onMouseEnter={() => setHoveredStatKey("Idle")}
-            onMouseLeave={() => setHoveredStatKey(null)}
-            style={{
-              background:
-                mode === "dark"
-                  ? "linear-gradient(135deg, #573607 0%, #2e1b04 100%)"
-                  : "linear-gradient(135deg, #fef08a 0%, #fef9c3 100%)",
-              borderColor: "rgba(255, 202, 40, 0.55)",
-            }}
-            className="border rounded-xl px-3.5 py-2.5 flex items-center gap-3 transition-transform hover:scale-[1.01]"
-          >
-            <div className="h-10 w-10 rounded-lg bg-[#ffca28]/25 border border-[#ffca28]/45 flex items-center justify-center shrink-0">
-              <Pause className="h-5 w-5 text-[#ffca28] fill-[#ffca28]" />
-            </div>
-            <div>
-              <p
-                style={{ fontSize: fonts.xs, color: colors.textSecondary }}
-                className="font-medium leading-none"
-              >
-                Idle
-              </p>
-              <p
-                style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
-                className="font-extrabold leading-tight mt-0.5"
-              >
-                {idleCount}
-              </p>
-            </div>
-          </div>
-
-          {/* Stopped */}
-          <div
-            onMouseEnter={() => setHoveredStatKey("Stopped")}
-            onMouseLeave={() => setHoveredStatKey(null)}
-            style={{
-              background:
-                mode === "dark"
-                  ? "linear-gradient(135deg, #630f1e 0%, #330710 100%)"
-                  : "linear-gradient(135deg, #fecdd3 0%, #ffe4e6 100%)",
-              borderColor: "rgba(255, 46, 46, 0.55)",
-            }}
-            className="border rounded-xl px-3.5 py-2.5 flex items-center gap-3 transition-transform hover:scale-[1.01]"
-          >
-            <div className="h-10 w-10 rounded-lg bg-[#ff2e2e]/25 border border-[#ff2e2e]/45 flex items-center justify-center shrink-0">
-              <AlertTriangle className="h-5 w-5 text-[#ff4d4d]" />
-            </div>
-            <div>
-              <p
-                style={{ fontSize: fonts.xs, color: colors.textSecondary }}
-                className="font-medium leading-none"
-              >
-                Stopped
-              </p>
-              <p
-                style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
-                className="font-extrabold leading-tight mt-0.5"
-              >
-                {stoppedCount}
-              </p>
-            </div>
-          </div>
+          ))}
         </div>
 
-        {/* Right 4 Columns: Fleet Status Percentage Donut Chart */}
+        {/* Right 3 Columns: Donut only */}
         <div
           style={{
             backgroundColor: colors.bgCard,
             borderColor: colors.border,
           }}
-          className="xl:col-span-4 border rounded-2xl px-4 py-2.5 flex items-center gap-4"
+          className="xl:col-span-3 border rounded-2xl p-2.5 flex items-center justify-center"
         >
-          {/* Bigger donut */}
-          <div className="relative h-30 w-30 shrink-0">
+          <div className="relative shrink-0" style={{ width: 128, height: 128 }}>
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -605,8 +573,8 @@ export default function FirstPageCommandDashboard() {
                   }
                   dataKey="value"
                   nameKey="name"
-                  innerRadius={40}
-                  outerRadius={59}
+                  innerRadius={42}
+                  outerRadius={60}
                   paddingAngle={3}
                   stroke="none"
                   isAnimationActive={false}
@@ -627,8 +595,7 @@ export default function FirstPageCommandDashboard() {
                 <Tooltip
                   formatter={(value, name) => {
                     const num = Number(value) || 0;
-                    const pct = calcPct(num);
-                    return [`${pct}% (${num})`, name];
+                    return [`${calcPct(num)}% (${num})`, name];
                   }}
                   contentStyle={{
                     backgroundColor: colors.bgSecondary,
@@ -644,68 +611,18 @@ export default function FirstPageCommandDashboard() {
 
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center leading-none text-center px-1">
               <span
-                style={{ fontSize: fonts.base, color: colors.textPrimary }}
+                style={{ fontSize: fonts.lg, color: colors.textPrimary }}
                 className="font-extrabold"
               >
                 {activeCenterMetric.pct}%
               </span>
               <span
-                style={{ fontSize: "11px", color: colors.textMuted }}
-                className="font-bold uppercase mt-0.5 truncate max-w-[56px]"
+                style={{ fontSize: "10px", color: colors.textMuted }}
+                className="font-bold uppercase mt-0.5 truncate max-w-[64px]"
               >
                 {activeCenterMetric.name}
               </span>
             </div>
-          </div>
-
-          {/* Legend in 2 columns (grows to more rows if more statuses are added) */}
-          <div className="flex-1 min-w-0 grid grid-cols-2 gap-x-3 gap-y-1">
-            {statusMetrics.map((metric) => {
-              const isHovered = hoveredStatKey === metric.name;
-              return (
-                <div
-                  key={metric.name}
-                  onMouseEnter={() => setHoveredStatKey(metric.name)}
-                  onMouseLeave={() => setHoveredStatKey(null)}
-                  style={{
-                    fontSize: fonts.xs,
-                    backgroundColor: isHovered
-                      ? mode === "dark"
-                        ? "rgba(255,255,255,0.06)"
-                        : "rgba(0,0,0,0.04)"
-                      : "transparent",
-                  }}
-                  className="flex items-center  gap-1.5 px-1.5 py-1 rounded cursor-pointer transition-colors min-w-0"
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span
-                      style={{ backgroundColor: metric.color }}
-                      className="h-2 w-2 rounded-full shrink-0"
-                    />
-                    <span
-                      style={{
-                        color: isHovered ? colors.textPrimary : colors.textSecondary,
-                      }}
-                      className={`truncate ${isHovered ? "font-bold" : ""}`}
-                    >
-                      {metric.name}
-                    </span>
-                  </div>
-                  <span
-                    style={{ color: colors.textPrimary }}
-                    className="font-bold shrink-0"
-                  >
-                    {metric.count}{" "}
-                    <span
-                      style={{ color: colors.textMuted, fontSize: "10px" }}
-                      className="font-normal"
-                    >
-                      ({metric.pct}%)
-                    </span>
-                  </span>
-                </div>
-              );
-            })}
           </div>
         </div>
       </div>
@@ -1385,7 +1302,6 @@ export default function FirstPageCommandDashboard() {
                   >
                     Complete Machine Alarms & Fault Diagnostics
                   </h2>
-                  
                 </div>
               </div>
 
@@ -1405,7 +1321,6 @@ export default function FirstPageCommandDashboard() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            
               <div className="space-y-3">
                 <h3
                   style={{ fontSize: fonts.lg, color: colors.textPrimary }}
@@ -1462,7 +1377,7 @@ export default function FirstPageCommandDashboard() {
                           >
                             {item.machineId}
                           </td>
-                          
+
                           <td
                             style={{
                               fontSize: fonts.xs,
