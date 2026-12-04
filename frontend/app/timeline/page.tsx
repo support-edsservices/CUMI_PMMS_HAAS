@@ -18,6 +18,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import { STATUS_COLORS as FLEET_STATUS_COLORS } from "@/utils/statusStyles";
 
 type ControllerType = "Fanuc" | "Heidenhain";
 type ShiftOption = "Shift 1" | "Shift 2" | "Shift 3" | "DayOverall" | "General Shift";
@@ -44,10 +45,10 @@ interface MachineRow {
 }
 
 const STATUS_COLORS: Record<MachineStatusType, string> = {
-  Running: "#22c55e", // Green
-  Idle: "#eab308", // Yellow
+  Running: FLEET_STATUS_COLORS.Running, // Bright Neon Green
+  Idle: FLEET_STATUS_COLORS.Idle, // Bright Golden Yellow
   "Setup / Hold": "#92400e", // Brown / Amber-dark
-  "Alarm / Stopped": "#dc2626", // Red
+  "Alarm / Stopped": FLEET_STATUS_COLORS.Stopped, // Bright Crimson Red
   "Power Off": "#475569", // Slate
   "Manual / MDI": "#2563eb", // Blue
 };

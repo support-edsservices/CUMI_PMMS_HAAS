@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Search, ChevronDown } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import { STATUS_COLORS } from "@/utils/statusStyles";
 
 export interface ComboMachine {
   sl_no: number;
@@ -18,12 +19,7 @@ interface Props {
   onSelect: (slNo: number) => void;
 }
 
-const statusDot: Record<string, string> = {
-  Running: "#10b981",
-  Stopped: "#ef4444",
-  Idle: "#0ea5e9",
-  Maintenance: "#f59e0b",
-};
+const statusDot: Record<string, string> = STATUS_COLORS;
 
 const labelOf = (m: ComboMachine) => {
   const title =

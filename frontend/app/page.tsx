@@ -29,8 +29,13 @@ import {
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { BASE_URL } from "@/ENUM";
+import {
+  MachineRunState,
+  STATUS_COLORS,
+  getStatusStyle,
+} from "@/utils/statusStyles";
 
-export type MachineRunState = "Running" | "Idle" | "Stopped" | "Maintenance";
+export type { MachineRunState };
 
 export interface MachineAlarm {
   alarmNumber: string;
@@ -201,19 +206,19 @@ export default function FirstPageCommandDashboard() {
       name: "Running",
       count: runningCount,
       pct: calcPct(runningCount),
-      color: "#00e676",
+      color: STATUS_COLORS.Running,
     },
     {
       name: "Idle",
       count: idleCount,
       pct: calcPct(idleCount),
-      color: "#ffca28",
+      color: STATUS_COLORS.Idle,
     },
     {
       name: "Stopped",
       count: stoppedCount,
       pct: calcPct(stoppedCount),
-      color: "#ff2e2e",
+      color: STATUS_COLORS.Stopped,
     },
     ...(maintenanceCount > 0
       ? [
@@ -221,7 +226,7 @@ export default function FirstPageCommandDashboard() {
             name: "Maintenance",
             count: maintenanceCount,
             pct: calcPct(maintenanceCount),
-            color: "#5b8def",
+            color: STATUS_COLORS.Maintenance,
           },
         ]
       : []),
@@ -310,66 +315,20 @@ export default function FirstPageCommandDashboard() {
     m.alarms.map((a) => ({ ...a, machineId: m.id, sl_no: m.sl_no }))
   );
 
-  // Bright, high-contrast status palette matching Image 2
+  // Bright, high-contrast status palette shared via utils/statusStyles.ts
   const getStatusBannerStyle = (status: MachineRunState) => {
-    switch (status) {
-      case "Running":
-        return {
-          bannerBg: "#00e676", // Bright Neon Green
-          bannerText: "#032412",
-          bannerShadow: "0 4px 14px rgba(0, 230, 118, 0.35)",
-          barColor: "#00e676",
-          pctText: "#00e676",
-          border: "rgba(0, 230, 118, 0.45)",
-          cardBg:
-            mode === "dark"
-              ? "linear-gradient(180deg, rgba(0, 230, 118, 0.14) 0%, rgba(13, 21, 38, 0.98) 100%)"
-              : "linear-gradient(180deg, rgba(0, 230, 118, 0.14) 0%, #ffffff 100%)",
-          icon: <Play className="h-4 w-4 fill-current shrink-0" />,
-        };
-      case "Idle":
-        return {
-          bannerBg: "#ffca28", // Bright Golden Yellow
-          bannerText: "#332100",
-          bannerShadow: "0 4px 14px rgba(255, 202, 40, 0.35)",
-          barColor: "#ffca28",
-          pctText: "#ffca28",
-          border: "rgba(255, 202, 40, 0.45)",
-          cardBg:
-            mode === "dark"
-              ? "linear-gradient(180deg, rgba(255, 202, 40, 0.14) 0%, rgba(13, 21, 38, 0.98) 100%)"
-              : "linear-gradient(180deg, rgba(255, 202, 40, 0.16) 0%, #ffffff 100%)",
-          icon: <Pause className="h-4 w-4 fill-current shrink-0" />,
-        };
-      case "Stopped":
-        return {
-          bannerBg: "#ff2e2e", // Bright Crimson Red
-          bannerText: "#ffffff",
-          bannerShadow: "0 4px 14px rgba(255, 46, 46, 0.38)",
-          barColor: "#ff2e2e",
-          pctText: "#ff4d4d",
-          border: "rgba(255, 46, 46, 0.45)",
-          cardBg:
-            mode === "dark"
-              ? "linear-gradient(180deg, rgba(255, 46, 46, 0.16) 0%, rgba(13, 21, 38, 0.98) 100%)"
-              : "linear-gradient(180deg, rgba(255, 46, 46, 0.12) 0%, #ffffff 100%)",
-          icon: <AlertTriangle className="h-4 w-4 shrink-0" />,
-        };
-      case "Maintenance":
-        return {
-          bannerBg: "#5b8def", // Bright Blue-Indigo
-          bannerText: "#ffffff",
-          bannerShadow: "0 4px 14px rgba(91, 141, 239, 0.35)",
-          barColor: "#5b8def",
-          pctText: "#5b8def",
-          border: "rgba(91, 141, 239, 0.45)",
-          cardBg:
-            mode === "dark"
-              ? "linear-gradient(180deg, rgba(91, 141, 239, 0.16) 0%, rgba(13, 21, 38, 0.98) 100%)"
-              : "linear-gradient(180deg, rgba(91, 141, 239, 0.14) 0%, #ffffff 100%)",
-          icon: <Wrench className="h-4 w-4 shrink-0" />,
-        };
-    }
+    const base = getStatusStyle(status, mode);
+    const icon =
+      status === "Running" ? (
+        <Play className="h-4 w-4 fill-current shrink-0" />
+      ) : status === "Idle" ? (
+        <Pause className="h-4 w-4 fill-current shrink-0" />
+      ) : status === "Stopped" ? (
+        <AlertTriangle className="h-4 w-4 shrink-0" />
+      ) : (
+        <Wrench className="h-4 w-4 shrink-0" />
+      );
+    return { ...base, icon };
   };
 
   const handleMachineClick = (machine: LiveFleetMachine) => {

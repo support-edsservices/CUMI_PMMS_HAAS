@@ -19,12 +19,20 @@ import {
   AlertTriangle,
   Timer,
   BarChart3,
+  Play,
+  Pause,
+  Wrench,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { BASE_URL } from "@/ENUM";
+import {
+  MachineRunState,
+  STATUS_COLORS,
+  getStatusStyle,
+} from "@/utils/statusStyles";
 
-export type MachineRunState = "Running" | "Idle" | "Stopped" | "Maintenance";
+export type { MachineRunState };
 
 export interface MachineAlarm {
   alarmNumber: string;
@@ -103,12 +111,7 @@ interface StatusSample {
 const POLL_INTERVAL_MS = 15000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const STATUS_DOT: Record<string, string> = {
-  Running: "#10b981",
-  Stopped: "#ef4444",
-  Idle: "#0ea5e9",
-  Maintenance: "#f59e0b",
-};
+const STATUS_DOT: Record<string, string> = STATUS_COLORS;
 
 const LANES: Lane[] = ["Running", "Idle", "Stopped"];
 const AXIS_TICKS = [0, 4, 8, 12, 16, 20, 24];
@@ -460,14 +463,17 @@ export default function MachineWiseInspectorPage() {
 
   const mtRunStatus = activeMachine.runStatus || "STOPPED";
 
-  const statusBadgeColor =
-    activeMachine.status === "Running"
-      ? "#10b981"
-      : activeMachine.status === "Stopped"
-      ? "#ef4444"
-      : activeMachine.status === "Idle"
-      ? "#0ea5e9"
-      : "#f59e0b";
+  const statusStyle = getStatusStyle(activeMachine.status, mode);
+  const statusIcon =
+    activeMachine.status === "Running" ? (
+      <Play className="h-3.5 w-3.5 fill-current shrink-0" />
+    ) : activeMachine.status === "Idle" ? (
+      <Pause className="h-3.5 w-3.5 fill-current shrink-0" />
+    ) : activeMachine.status === "Stopped" ? (
+      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+    ) : (
+      <Wrench className="h-3.5 w-3.5 shrink-0" />
+    );
 
   // Spindle Gauge Arc Math (Semi-circle)
   const maxSpindle = activeMachine.maxSpindleSpeed || 12000;
@@ -606,11 +612,14 @@ export default function MachineWiseInspectorPage() {
             <span
               style={{
                 fontSize: fonts.xs,
-                backgroundColor: statusBadgeColor,
+                backgroundColor: statusStyle.bannerBg,
+                color: statusStyle.bannerText,
+                boxShadow: statusStyle.bannerShadow,
               }}
-              className="px-2.5 py-0.5 rounded-full text-white font-bold"
+              className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full font-extrabold"
             >
-              {activeMachine.status}
+              {statusIcon}
+              <span>{activeMachine.status}</span>
             </span>
           </div>
         </div>
@@ -744,10 +753,10 @@ export default function MachineWiseInspectorPage() {
             >
               Machine Status
             </span>
-            <Activity style={{ color: statusBadgeColor }} className="h-4 w-4" />
+            <Activity style={{ color: statusStyle.kpiText }} className="h-4 w-4" />
           </div>
           <p
-            style={{ fontSize: fonts.xl, color: statusBadgeColor }}
+            style={{ fontSize: fonts.xl, color: statusStyle.kpiText }}
             className="font-extrabold mt-1.5"
           >
             {activeMachine.status}
@@ -1341,11 +1350,14 @@ export default function MachineWiseInspectorPage() {
             <span
               style={{
                 fontSize: fonts.xs,
-                backgroundColor: statusBadgeColor,
+                backgroundColor: statusStyle.bannerBg,
+                color: statusStyle.bannerText,
+                boxShadow: statusStyle.bannerShadow,
               }}
-              className="px-3 py-0.5 rounded-full text-white font-bold"
+              className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full font-extrabold"
             >
-              {activeMachine.status}
+              {statusIcon}
+              <span>{activeMachine.status}</span>
             </span>
           </div>
 

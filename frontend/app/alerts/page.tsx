@@ -8,10 +8,17 @@ import {
   RefreshCw,
   Search,
   AlertTriangle,
+  Play,
+  Pause,
+  Wrench,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { BASE_URL } from "@/ENUM";
+import {
+  deriveStatusFromRunStatus,
+  getStatusStyle,
+} from "@/utils/statusStyles";
 
 export interface LiveAlarmRow {
   sl_no: number;
@@ -52,7 +59,7 @@ function formatToIST(ts: string): string {
 }
 
 export default function ActiveAlarmsPage() {
-  const { fonts, colors } = useTheme();
+  const { fonts, colors, mode } = useTheme();
   const { accessToken } = useAuth();
 
   const [alarmRows, setAlarmRows] = useState<LiveAlarmRow[]>([]);
@@ -274,6 +281,18 @@ export default function ActiveAlarmsPage() {
               filteredAlarmRows.map((row, index) => {
                 const masterMachineName =
                   row.displayName || row.machineName || row.deviceName || row.tagNo;
+                const mappedStatus = deriveStatusFromRunStatus(row.runStatus);
+                const runStyle = getStatusStyle(mappedStatus, mode);
+                const runIcon =
+                  mappedStatus === "Running" ? (
+                    <Play className="h-3 w-3 fill-current shrink-0" />
+                  ) : mappedStatus === "Idle" ? (
+                    <Pause className="h-3 w-3 fill-current shrink-0" />
+                  ) : mappedStatus === "Stopped" ? (
+                    <AlertTriangle className="h-3 w-3 shrink-0" />
+                  ) : (
+                    <Wrench className="h-3 w-3 shrink-0" />
+                  );
 
                 return (
                   <tr
@@ -314,14 +333,18 @@ export default function ActiveAlarmsPage() {
                         <span>{row.message}</span>
                       </div>
                     </td>
-                    <td
-                      style={{
-                        fontSize: fonts.xs,
-                        color: colors.textSecondary,
-                      }}
-                      className="p-2 font-semibold"
-                    >
-                      {row.runStatus}
+                    <td style={{ fontSize: fonts.xs }} className="p-2">
+                      <span
+                        style={{
+                          backgroundColor: runStyle.bannerBg,
+                          color: runStyle.bannerText,
+                          boxShadow: runStyle.bannerShadow,
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-extrabold whitespace-nowrap"
+                      >
+                        {runIcon}
+                        <span>{row.runStatus}</span>
+                      </span>
                     </td>
                     <td
                       style={{ fontSize: fonts.xs, color: colors.textMuted }}

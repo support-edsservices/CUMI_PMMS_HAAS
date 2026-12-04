@@ -31,6 +31,7 @@ import {
   ShiftTabKey,
   MachineReportRow,
 } from "@/utils/reportGenerator";
+import { STATUS_COLORS, getStatusStyle } from "@/utils/statusStyles";
 
 type ViewMode = "table" | "heatmap" | "chart";
 type ThresholdFilter = "all" | "red" | "yellow" | "green";
@@ -51,7 +52,9 @@ const MONTHS = [
 ];
 
 export default function MonthlyReportPage() {
-  const { fonts, colors } = useTheme();
+  const { fonts, colors, mode } = useTheme();
+  const runningStyle = getStatusStyle("Running", mode);
+  const idleStyle = getStatusStyle("Idle", mode);
 
   // Month Dropdown + Year Input
   const [selectedMonth, setSelectedMonth] = useState<number>(11); // December
@@ -560,7 +563,7 @@ export default function MonthlyReportPage() {
                           <td
                             style={{
                               fontSize: fonts.xs,
-                              color: "#10b981",
+                              color: runningStyle.kpiText,
                               borderColor: colors.border,
                             }}
                             className="px-3 py-2.5 border-r text-center font-bold whitespace-nowrap"
@@ -570,7 +573,7 @@ export default function MonthlyReportPage() {
                           <td
                             style={{
                               fontSize: fonts.xs,
-                              color: colors.textSecondary,
+                              color: idleStyle.kpiText,
                               borderColor: colors.border,
                             }}
                             className="px-3 py-2.5 border-r last:border-r-0 text-center font-semibold whitespace-nowrap"
@@ -742,12 +745,12 @@ export default function MonthlyReportPage() {
                   {inspectedRow.machineName}
                 </strong>{" "}
                 • Monthly Operate:{" "}
-                <strong className="text-emerald-500">
+                <strong style={{ color: runningStyle.kpiText }}>
                   {getMetricsForShift(inspectedRow).operateHrs} hrs (
                   {getMetricsForShift(inspectedRow).operatePct}%)
                 </strong>{" "}
                 • Monthly Idle:{" "}
-                <strong className="text-rose-400">
+                <strong style={{ color: idleStyle.kpiText }}>
                   {getMetricsForShift(inspectedRow).idleHrs} hrs
                 </strong>
               </span>
@@ -871,13 +874,13 @@ export default function MonthlyReportPage() {
                     dataKey="operatePct"
                     name="Operate %"
                     stackId="a"
-                    fill="#10b981"
+                    fill={STATUS_COLORS.Running}
                   />
                   <Bar
                     dataKey="idlePct"
                     name="Idle %"
                     stackId="a"
-                    fill="#f43f5e"
+                    fill={STATUS_COLORS.Idle}
                   />
                 </BarChart>
               </ResponsiveContainer>
@@ -948,13 +951,13 @@ export default function MonthlyReportPage() {
                     dataKey="operateHrs"
                     name="Operate (hrs)"
                     stackId="hrs"
-                    fill="#0ea5e9"
+                    fill={STATUS_COLORS.Running}
                   />
                   <Bar
                     dataKey="idleHrs"
                     name="Idle (hrs)"
                     stackId="hrs"
-                    fill="#f59e0b"
+                    fill={STATUS_COLORS.Idle}
                   />
                 </BarChart>
               </ResponsiveContainer>
