@@ -818,7 +818,7 @@ export default function MachineStatusLineGraphPage() {
         >
           {/* Graph Header & Zoom Controls */}
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
               <div className="flex flex-wrap items-center gap-2.5">
                 <h2
                   style={{ fontSize: fonts.base, color: colors.textPrimary }}
@@ -922,12 +922,7 @@ export default function MachineStatusLineGraphPage() {
               </div>
             </div>
 
-            <p
-              style={{ fontSize: fonts.xs, color: colors.textMuted }}
-              className="mb-3"
-            >
-              Scroll wheel or two-finger pinch to zoom · Drag to pan · Double-click to zoom in
-            </p>
+            
           </div>
 
           {/* Inner Plot Box */}
