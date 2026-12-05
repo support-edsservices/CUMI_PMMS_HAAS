@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { SIDEBAR_NAVIGATION, NavItem } from "@/data/navigation";
 import { useTheme } from "@/context/ThemeContext";
+import Image from "next/image";
+
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -64,7 +66,7 @@ export default function Sidebar({
         >
           <Link href="/" className="flex items-center gap-3 overflow-hidden">
             {/* Logo Icon (Always visible even when shrunk) */}
-            <div
+            {/* <div
               style={{
                 backgroundColor: colors.accentBg,
                 borderColor: colors.accent,
@@ -73,7 +75,8 @@ export default function Sidebar({
               className="h-10 w-10 rounded-xl border flex items-center justify-center shrink-0"
             >
               <Cpu className="h-5 w-5" />
-            </div>
+            </div> */}
+            <Image src='/logo-png.png' alt="Logo" width={250} height={60} />
 
             {/* Brand Title (Hidden when shrunk) */}
             {!isCollapsed && (
