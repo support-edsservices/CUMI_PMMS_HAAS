@@ -4,19 +4,22 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { SIDEBAR_NAVIGATION, NavItem } from "@/data/navigation";
 import { useTheme } from "@/context/ThemeContext";
+
+// ---- Company branding (edit these two lines) ----
+const COMPANY_LOGO = "/EDS_Logo.png"; // file inside /public
+const COMPANY_NAME = "Expert Digital Support";
+// Seconds for one full marquee loop (higher = slower)
+const MARQUEE_SECONDS = 3;
 
 interface SidebarProps {
   isCollapsed: boolean;
   onToggleCollapse: () => void;
 }
 
-export default function Sidebar({
-  isCollapsed,
-  onToggleCollapse,
-}: SidebarProps) {
+export default function Sidebar({ isCollapsed }: SidebarProps) {
   const pathname = usePathname();
   const { fonts, colors } = useTheme();
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({
@@ -50,6 +53,25 @@ export default function Sidebar({
       }}
       className="h-screen sticky top-0 border-r flex flex-col justify-between transition-all duration-300 ease-in-out shrink-0 z-30 select-none overflow-hidden"
     >
+      {/* Marquee animation (moves left -> right, seamless loop) */}
+      <style>{`
+        @keyframes sidebar-marquee-ltr {
+          from { transform: translateX(-50%); }
+          to   { transform: translateX(0); }
+        }
+        .sidebar-marquee-track {
+          display: flex;
+          width: max-content;
+          animation: sidebar-marquee-ltr ${MARQUEE_SECONDS}s linear infinite;
+        }
+        .sidebar-marquee:hover .sidebar-marquee-track {
+          animation-play-state: paused;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .sidebar-marquee-track { animation: none; }
+        }
+      `}</style>
+
       {/* Top Brand Logo Section */}
       <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         <div
@@ -213,33 +235,47 @@ export default function Sidebar({
         </nav>
       </div>
 
-      {/* Bottom Collapse / Expand Trigger */}
+      {/* Bottom: Company Logo + Company Name (marquee, left -> right) */}
       <div
         style={{ borderColor: colors.shellBorder }}
-        className="p-3 border-t flex justify-center shrink-0"
+        className="border-t shrink-0 flex flex-col items-center gap-2 px-3 py-3 overflow-hidden "
       >
-        <button
-          onClick={onToggleCollapse}
-          style={{
-            backgroundColor: colors.bgPrimary,
-            borderColor: colors.border,
-            color: colors.textSecondary,
-          }}
-          className={`w-full flex items-center ${
-            isCollapsed ? "justify-center py-2.5" : "justify-between px-3.5 py-2.5"
-          } rounded-xl border transition-colors hover:opacity-85`}
-        >
-          {!isCollapsed && (
-            <span style={{ fontSize: fonts.xs }} className="font-medium">
-              Collapse Sidebar
-            </span>
-          )}
-          {isCollapsed ? (
-            <ChevronRight className="h-4 w-4" />
-          ) : (
-            <ChevronLeft className="h-4 w-4" />
-          )}
-        </button>
+        <div className='rounded-full p-1 flex items-center justify-center'>
+          <Image
+            src={COMPANY_LOGO}
+            alt={COMPANY_NAME}
+            width={isCollapsed ? 40 : 56}
+            height={isCollapsed ? 40 : 56}
+            className={`object-contain shrink-0 transition-all duration-300 ${
+              isCollapsed ? "h-10 w-10" : "h-14 w-12"
+            }`}
+          />
+        </div>
+        
+
+        {!isCollapsed && (
+          <div
+            title={COMPANY_NAME}
+            className="sidebar-marquee relative w-full overflow-hidden"
+          >
+            <div className="sidebar-marquee-track">
+              {/* Two identical copies make the loop seamless */}
+              {[0, 1].map((copy) => (
+                <span
+                  key={copy}
+                  aria-hidden={copy === 1}
+                  style={{
+                    fontSize: fonts.xs,
+                    color: colors.shellTextSecondary,
+                  }}
+                  className="whitespace-nowrap font-semibold tracking-wide pr-10"
+                >
+                  {COMPANY_NAME}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </aside>
   );
