@@ -2,17 +2,11 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
-import {
-  Cpu,
-  ChevronLeft,
-  ChevronRight,
-  ChevronDown,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
 import { SIDEBAR_NAVIGATION, NavItem } from "@/data/navigation";
 import { useTheme } from "@/context/ThemeContext";
-import Image from "next/image";
-
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -54,41 +48,40 @@ export default function Sidebar({
         backgroundColor: colors.bgShell,
         borderColor: colors.shellBorder,
       }}
-      className="h-screen sticky top-0 border-r flex flex-col justify-between transition-all duration-300 ease-in-out shrink-0 z-30 select-none"
+      className="h-screen sticky top-0 border-r flex flex-col justify-between transition-all duration-300 ease-in-out shrink-0 z-30 select-none overflow-hidden"
     >
       {/* Top Brand Logo Section */}
-      <div className="flex flex-col flex-1 overflow-y-auto overflow-x-hidden">
+      <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         <div
           style={{ borderColor: colors.shellBorder }}
-          className={`h-16 border-b flex items-center shrink-0 ${
-            isCollapsed ? "justify-center px-2" : "justify-between px-5"
+          className={`h-16 border-b flex items-center shrink-0 overflow-hidden ${
+            isCollapsed ? "justify-center px-2" : "justify-start px-4"
           }`}
         >
-          <Link href="/" className="flex items-center gap-3 overflow-hidden">
-            {/* Logo Icon (Always visible even when shrunk) */}
-            {/* <div
-              style={{
-                backgroundColor: colors.accentBg,
-                borderColor: colors.accent,
-                color: colors.accent,
-              }}
-              className="h-10 w-10 rounded-xl border flex items-center justify-center shrink-0"
-            >
-              <Cpu className="h-5 w-5" />
-            </div> */}
-            <Image src='/logo-png.png' alt="Logo" width={250} height={60} />
-
-            {/* Brand Title (Hidden when shrunk) */}
-            {!isCollapsed && (
-              <div className="whitespace-nowrap">
-                <p
-                  style={{ fontSize: fonts.base, color: colors.shellTextPrimary }}
-                  className="font-bold tracking-tight leading-none"
-                >
-                  PMMS
-                </p>
-                
-              </div>
+          <Link
+            href="/"
+            className="flex items-center min-w-0 max-w-full overflow-hidden"
+          >
+            {isCollapsed ? (
+              /* Shrunk sidebar: small icon logo */
+              <Image
+                src="/logo-PMMS.png"
+                alt="PMMS logo"
+                width={40}
+                height={40}
+                priority
+                className="h-auto w-auto object-contain shrink-0"
+              />
+            ) : (
+              /* Expanded sidebar: full logo image, no text */
+              <Image
+                src="/logo-png.png"
+                alt="PMMS"
+                width={280}
+                height={40}
+                priority
+                className="h-auto w-auto max-w-full object-contain"
+              />
             )}
           </Link>
         </div>
