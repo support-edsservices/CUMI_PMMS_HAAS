@@ -1,5 +1,5 @@
 # backend/utils/day_hours.py
-"""Running hours of today and this month, from ShiftDetails and the optimizer tables."""
+"""Running hours per day and month, from ShiftDetails and the optimizer tables."""
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -47,36 +47,47 @@ def _get_day_overall_shift() -> tuple[timedelta, timedelta] | None:
     return start, duration
 
 
-def _get_actual_hours(first_day: date, today: date) -> tuple[dict[str, float], dict[str, float]]:
-    """Returns ({optimizer table: hours of today}, {optimizer table: hours from first_day to today})."""
+def _get_run_seconds(first_day: date, last_day: date) -> dict[str, dict[date, int]]:
+    """Returns {optimizer table: {day: running seconds}}. Days without data are left out."""
     with db_cursor(database=DB_OPTIMIZER) as cursor:
         cursor.execute("SELECT name FROM sys.tables;")
         tables = [r.name for r in cursor.fetchall() if r.name.startswith(OPTIMIZER_TABLE_PREFIX)]
         if not tables:
-            return {}, {}
+            return {}
 
         # The last condition leaves out empty rows (no data) and days where the counter was reset
         cursor.execute(
             " UNION ALL ".join(
                 f"""
-                SELECT '{table}',
-                       SUM(CASE WHEN [timestamp] = ? THEN [EndReading] - [StartReading] END),
-                       SUM([EndReading] - [StartReading])
+                SELECT '{table}', [timestamp], [EndReading] - [StartReading]
                 FROM dbo.[{table}]
                 WHERE [timestamp] BETWEEN ? AND ? AND [ReadingType] = ?
                   AND [EndReading] >= [StartReading]
                 """
                 for table in tables
             ),
-            (today, first_day, today, DAY_OVERALL) * len(tables),
+            (first_day, last_day, DAY_OVERALL) * len(tables),
         )
         rows = cursor.fetchall()
 
-    # Readings are in seconds. A machine without data is left out.
-    return (
-        {table: round(day / 3600, 2) for table, day, _ in rows if day is not None},
-        {table: round(total / 3600, 2) for table, _, total in rows if total is not None},
-    )
+    seconds: dict[str, dict[date, int]] = {}
+    for table, day, run_seconds in rows:
+        seconds.setdefault(table, {})[day] = run_seconds
+    return seconds
+
+
+def _hours(value: timedelta | int) -> float:
+    seconds = value.total_seconds() if isinstance(value, timedelta) else value
+    return round(seconds / 3600, 2)
+
+
+def _current_day(start: timedelta, duration: timedelta, now: datetime) -> tuple[date, timedelta]:
+    """
+    Returns (current production day, time passed in it so far).
+    Before the Day Overall start time (e.g. 06:00), the current production day is yesterday.
+    """
+    day = (now - start).date()
+    return day, min(now - (datetime(day.year, day.month, day.day) + start), duration)
 
 
 @dataclass(frozen=True)
@@ -91,33 +102,63 @@ class RunningHours:
 
 
 def get_running_hours(now: datetime | None = None) -> RunningHours:
-    """
-    Before the Day Overall start time (e.g. 06:00), the current production day is yesterday,
-    so on the 1st at 02:00 the current month is still the previous month.
-    """
     shift = _get_day_overall_shift()
     if shift is None:
         return RunningHours()
 
     start, duration = shift
-    now = now or datetime.now()
-    day = (now - start).date()
-    elapsed = min(now - (datetime(day.year, day.month, day.day) + start), duration)
+    day, elapsed = _current_day(start, duration, now or datetime.now())
 
     try:
-        today, month = _get_actual_hours(day.replace(day=1), day)
+        seconds = _get_run_seconds(day.replace(day=1), day)
     except pyodbc.Error as exc:
         # The live pages must keep working when the optimizer has not created its database yet
         print(f"[OPTIMIZER DB ERROR] Actual hours unavailable: {exc}")
-        today, month = {}, {}
-
-    def hours(value: timedelta) -> float:
-        return round(value.total_seconds() / 3600, 2)
+        seconds = {}
 
     return RunningHours(
-        target_today=hours(duration),
-        elapsed_today=hours(elapsed),
-        elapsed_month=hours((day.day - 1) * duration + elapsed),
-        today=today,
-        month=month,
+        target_today=_hours(duration),
+        elapsed_today=_hours(elapsed),
+        elapsed_month=_hours((day.day - 1) * duration + elapsed),
+        today={table: _hours(days[day]) for table, days in seconds.items() if day in days},
+        month={table: _hours(sum(days.values())) for table, days in seconds.items()},
     )
+
+
+@dataclass
+class PeriodHours:
+    """One day ("2026-12-30") or one month ("2026-12")."""
+
+    period: str
+    elapsed_hours: float | None  # Time passed in the period until now, None when it is in the future
+    hours: dict[str, float]  # {optimizer table: running hours}, a machine without data is left out
+
+
+def get_period_hours(
+    first_day: date, last_day: date, by_month: bool, now: datetime | None = None
+) -> list[PeriodHours] | None:
+    """Running hours for every day or month of a date range. None if Day Overall is not entered."""
+    shift = _get_day_overall_shift()
+    if shift is None:
+        return None
+
+    start, duration = shift
+    today, elapsed_today = _current_day(start, duration, now or datetime.now())
+    seconds = _get_run_seconds(first_day, min(last_day, today))
+
+    periods: dict[str, list[date]] = {}
+    for offset in range((last_day - first_day).days + 1):
+        day = first_day + timedelta(days=offset)
+        periods.setdefault(day.isoformat()[:7] if by_month else day.isoformat(), []).append(day)
+
+    result = []
+    for period, days in periods.items():
+        started = [day for day in days if day <= today]
+        elapsed = sum((elapsed_today if day == today else duration for day in started), timedelta(0))
+        totals = {
+            table: _hours(sum(by_day[day] for day in started if day in by_day))
+            for table, by_day in seconds.items()
+            if any(day in by_day for day in started)
+        }
+        result.append(PeriodHours(period, _hours(elapsed) if started else None, totals))
+    return result

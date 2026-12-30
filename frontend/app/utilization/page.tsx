@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Search,
   Calendar,
@@ -22,7 +22,7 @@ import {
   Legend,
 } from "recharts";
 import { useTheme } from "@/context/ThemeContext";
-import { FLEET_MACHINES_10 } from "@/data/mockMachines";
+import { apiFetch } from "@/utils/apiClient";
 
 const MONTHS = [
   { value: 0, label: "January", short: "Jan" },
@@ -39,26 +39,54 @@ const MONTHS = [
   { value: 11, label: "December", short: "Dec" },
 ];
 
-// Distinct high-contrast colors matching the multi-line reference chart
-const MACHINE_LINE_COLORS: Record<string, string> = {
-  M01: "#06b6d4", // Cyan
-  M02: "#84cc16", // Lime Green
-  M03: "#10b981", // Emerald
-  M04: "#ef4444", // Red
-  M05: "#a855f7", // Purple
-  M06: "#eab308", // Yellow/Amber
-  M07: "#3b82f6", // Royal Blue
-  M08: "#f97316", // Orange
-  M09: "#ec4899", // Pink
-  M10: "#14b8a6", // Teal
-};
+interface Machine {
+  id: string; // TAG_NO
+  name: string;
+}
+
+interface UtilizationData {
+  machines: Machine[];
+  rows: {
+    period: string; // "2026-12-30" or "2026-12"
+    elapsedHours: number | null; // Time passed until now, null for future periods
+    hours: Record<string, number | null>; // Running hours by machine id, null without readings
+  }[];
+}
+
+type ChartRow = Record<string, string | number | null>;
+
+// Distinct high-contrast colors, in the order of the machines
+const LINE_COLORS = [
+  "#06b6d4", // Cyan
+  "#84cc16", // Lime Green
+  "#10b981", // Emerald
+  "#ef4444", // Red
+  "#a855f7", // Purple
+  "#eab308", // Yellow/Amber
+  "#3b82f6", // Royal Blue
+  "#f97316", // Orange
+  "#ec4899", // Pink
+  "#14b8a6", // Teal
+];
+
+// After the fixed colors, spread the hues so every further machine still looks different
+const lineColor = (index: number) =>
+  LINE_COLORS[index] ?? `hsl(${Math.round((index * 137.5) % 360)} 70% 50%)`;
+
+const pctKey = (machineId: string) => `m${machineId}_pct`;
+const hrsKey = (machineId: string) => `m${machineId}_hrs`;
+
+const round1 = (n: number) => Number(n.toFixed(1));
 
 // Keys of the fixed "Overall Fleet" line (calculated across all machines)
 const OVERALL_PCT = "OVERALL_pct";
 const OVERALL_HRS = "OVERALL_hrs";
 
-// Longest Start → End range that will be drawn
+// Longest Start → End range that will be drawn (same limit as the backend)
 const MAX_RANGE_DAYS = 366;
+
+// The optimizer updates today's readings every 5 minutes
+const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -73,56 +101,60 @@ function formatShortDate(d: Date): string {
   return `${pad2(d.getDate())} ${MONTHS[d.getMonth()].short} ${d.getFullYear()}`;
 }
 
-// Builds ONE day row (all machines) – used by Day-Wise and Date Range views
-function buildDayRow(
-  dateObj: Date,
-  label: string,
-  fullLabel: string,
-  beyondCutoff: boolean
-): Record<string, any> {
-  const day = dateObj.getDate();
-  const month = dateObj.getMonth();
-  const dayOfWeek = dateObj.getDay(); // 0 = Sun
+const toIsoDate = (d: Date) =>
+  `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 
-  const row: Record<string, any> = { label, fullLabel };
+const isValidYear = (year: number) => year >= 2000 && year <= 2100;
 
-  FLEET_MACHINES_10.forEach((machine, mIdx) => {
-    if (beyondCutoff) {
-      row[`${machine.id}_pct`] = null;
-      row[`${machine.id}_hrs`] = null;
+async function fetchUtilization(query: string): Promise<UtilizationData> {
+  const res = await apiFetch(`/api/history/utilization?${query}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      typeof data.detail === "string"
+        ? data.detail
+        : "Failed to load utilization."
+    );
+  }
+  return data;
+}
+
+// Builds ONE chart row (one day or one month) with the hours and % of every machine
+function buildChartRow(
+  { period, elapsedHours, hours }: UtilizationData["rows"][number],
+  machines: Machine[],
+  shortLabel: boolean
+): ChartRow {
+  const [year, month, day] = period.split("-").map(Number);
+  const { label: monthLabel, short } = MONTHS[month - 1];
+  const row: ChartRow = day
+    ? {
+        label: shortLabel ? String(day) : `${pad2(day)} ${short}`,
+        fullLabel: `${short} ${pad2(day)}, ${year}`,
+      }
+    : { label: short, fullLabel: `${monthLabel} ${year}` };
+
+  let sumPct = 0;
+  let sumHrs = 0;
+  machines.forEach((m) => {
+    if (elapsedHours === null) {
+      row[pctKey(m.id)] = null;
+      row[hrsKey(m.id)] = null;
       return;
     }
-
-    // Realistic shop-floor dip on Sundays/shutdowns
-    const isShutdownDay =
-      dayOfWeek === 0 || day === 2 || day === 3 || day === 19;
-
-    const basePct =
-      machine.status === "Running"
-        ? 46 + (mIdx % 4) * 5
-        : machine.status === "Idle"
-        ? 28 + (mIdx % 3) * 4
-        : machine.status === "Maintenance"
-        ? 18 + (mIdx % 3) * 3
-        : 34 + (mIdx % 4) * 4;
-
-    const wave =
-      Math.sin((day + mIdx * 2 + month) * 0.75) * 9 +
-      Math.cos((day * 1.5 + mIdx) * 0.5) * 5;
-
-    const pct = isShutdownDay
-      ? mIdx === 0 && day === 18
-        ? 19
-        : 0
-      : Math.min(96, Math.max(6, Number((basePct + wave).toFixed(1))));
-
-    // Scheduled shift capacity = 16 hrs/day
-    const hrs = Number(((pct / 100) * 16).toFixed(1));
-
-    row[`${machine.id}_pct`] = pct;
-    row[`${machine.id}_hrs`] = hrs;
+    // A machine without readings is shown as 0, like on the first page
+    const hrs = hours[m.id] ?? 0;
+    const pct = elapsedHours > 0 ? Math.min(100, (hrs / elapsedHours) * 100) : 0;
+    row[pctKey(m.id)] = round1(pct);
+    row[hrsKey(m.id)] = round1(hrs);
+    sumPct += pct;
+    sumHrs += hrs;
   });
 
+  // "Overall Fleet" is the average of ALL machines, not only the ticked ones
+  const hasAverage = elapsedHours !== null && machines.length > 0;
+  row[OVERALL_PCT] = hasAverage ? round1(sumPct / machines.length) : null;
+  row[OVERALL_HRS] = hasAverage ? round1(sumHrs / machines.length) : null;
   return row;
 }
 
@@ -138,21 +170,28 @@ export default function OperatingHoursAndPercentagePage() {
   );
 
   // Day-Wise inputs (Month dropdown + Year input)
-  const [selectedMonth, setSelectedMonth] = useState<number>(10); // November
-  const [dayWiseYear, setDayWiseYear] = useState<number>(2026);
+  const [selectedMonth, setSelectedMonth] = useState(() =>
+    new Date().getMonth()
+  );
+  const [dayWiseYear, setDayWiseYear] = useState(() =>
+    new Date().getFullYear()
+  );
 
   // Month-Wise input (Year input)
-  const [monthWiseYear, setMonthWiseYear] = useState<number>(2026);
+  const [monthWiseYear, setMonthWiseYear] = useState(() =>
+    new Date().getFullYear()
+  );
 
-  // Date Range inputs (Start date + End date)
-  const [rangeStart, setRangeStart] = useState<string>("2026-11-01");
-  const [rangeEnd, setRangeEnd] = useState<string>("2026-11-24");
+  // Date Range inputs (Start date + End date), this month until today by default
+  const [rangeStart, setRangeStart] = useState(() => {
+    const now = new Date();
+    return toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+  });
+  const [rangeEnd, setRangeEnd] = useState(() => toIsoDate(new Date()));
 
   // Machine search + multi-select checkboxes (All checked by default)
   const [machineSearch, setMachineSearch] = useState<string>("");
-  const [checkedMachineIds, setCheckedMachineIds] = useState<string[]>(() =>
-    FLEET_MACHINES_10.map((m) => m.id)
-  );
+  const [uncheckedMachineIds, setUncheckedMachineIds] = useState<string[]>([]);
 
   // Legend toggle state (stores dataKeys hidden by clicking the legend items)
   const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({});
@@ -164,118 +203,17 @@ export default function OperatingHoursAndPercentagePage() {
     }));
   };
 
-  // Filtered machines for the checkbox strip
-  const visibleCheckboxMachines = useMemo(() => {
-    const q = machineSearch.trim().toLowerCase();
-    if (!q) return FLEET_MACHINES_10;
-    return FLEET_MACHINES_10.filter(
-      (m) =>
-        m.id.toLowerCase().includes(q) ||
-        m.deviceName.toLowerCase().includes(q) ||
-        m.bay.toLowerCase().includes(q)
-    );
-  }, [machineSearch]);
-
-  const toggleMachineCheckbox = (id: string) => {
-    setCheckedMachineIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const handleSelectAll = () => {
-    setCheckedMachineIds(FLEET_MACHINES_10.map((m) => m.id));
-    setHiddenSeries({}); // Also re-enable any lines hidden via legend clicks
-  };
-
-  const handleClearAll = () => {
-    setCheckedMachineIds([]);
-  };
-
-  // Build Day-Wise Multi-Machine Dataset (Days 1..28/30/31)
-  const dayWiseChartData = useMemo(() => {
-    const safeYear =
-      dayWiseYear >= 2000 && dayWiseYear <= 2100 ? dayWiseYear : 2026;
-    const daysInMonth = new Date(safeYear, selectedMonth + 1, 0).getDate();
-    const monthShort = MONTHS[selectedMonth]?.short || "Nov";
-
-    // Simulate current date cutoff (Nov 24, 2026) so future days show blank axis ticks
-    const isCurrentMonthYear = safeYear === 2026 && selectedMonth === 10;
-    const activeCutoffDay = isCurrentMonthYear ? 24 : daysInMonth;
-
-    return Array.from({ length: daysInMonth }, (_, i) => {
-      const day = i + 1;
-      const dateObj = new Date(safeYear, selectedMonth, day);
-      return buildDayRow(
-        dateObj,
-        String(day),
-        `${monthShort} ${pad2(day)}, ${safeYear}`,
-        day > activeCutoffDay
-      );
-    });
-  }, [selectedMonth, dayWiseYear]);
-
-  // Build Month-Wise Multi-Machine Dataset (Jan..Dec for entered Year)
-  const monthWiseChartData = useMemo(() => {
-    const safeYear =
-      monthWiseYear >= 2000 && monthWiseYear <= 2100 ? monthWiseYear : 2026;
-
-    return MONTHS.map((m) => {
-      const daysInMonth = new Date(safeYear, m.value + 1, 0).getDate();
-      const maxMonthlyHours = Math.round(daysInMonth * 0.86) * 16; // ~26 working days * 16 hrs
-
-      const row: Record<string, any> = {
-        label: m.short,
-        fullLabel: `${m.label} ${safeYear}`,
-      };
-
-      FLEET_MACHINES_10.forEach((machine, mIdx) => {
-        const basePct =
-          machine.status === "Running"
-            ? 68 + (mIdx % 4) * 5
-            : machine.status === "Idle"
-            ? 44 + (mIdx % 3) * 4
-            : machine.status === "Maintenance"
-            ? 32 + (mIdx % 3) * 4
-            : 52 + (mIdx % 4) * 4;
-
-        const seasonalWave =
-          Math.sin((m.value + 1 + mIdx * 1.8) * 0.65) * 10 +
-          ((safeYear % 4) - 1.5) * 2;
-
-        const pct = Math.min(
-          97,
-          Math.max(15, Number((basePct + seasonalWave).toFixed(1)))
-        );
-        const hrs = Number(((pct / 100) * maxMonthlyHours).toFixed(1));
-
-        row[`${machine.id}_pct`] = pct;
-        row[`${machine.id}_hrs`] = hrs;
-      });
-
-      return row;
-    });
-  }, [monthWiseYear]);
-
-  // Build Date-Range Dataset (every day from Start date to End date)
+  // Date Range: swap reversed dates and limit the length so the chart stays readable
   const rangeResult = useMemo(() => {
     const s = parseInputDate(rangeStart);
     const e = parseInputDate(rangeEnd);
     if (!s || !e) {
-      return {
-        rows: [] as Record<string, any>[],
-        from: null as Date | null,
-        to: null as Date | null,
-        swapped: false,
-        clamped: false,
-      };
+      return { from: null, to: null, swapped: false, clamped: false };
     }
-
-    // If End is before Start, swap them
     const swapped = s.getTime() > e.getTime();
     const from = swapped ? e : s;
     let to = swapped ? s : e;
 
-    // Limit the range so the chart stays readable
     const totalDays =
       Math.round((to.getTime() - from.getTime()) / 86400000) + 1;
     const clamped = totalDays > MAX_RANGE_DAYS;
@@ -286,70 +224,129 @@ export default function OperatingHoursAndPercentagePage() {
         from.getDate() + MAX_RANGE_DAYS - 1
       );
     }
-    const count = clamped ? MAX_RANGE_DAYS : totalDays;
-
-    const sameMonth =
-      from.getMonth() === to.getMonth() &&
-      from.getFullYear() === to.getFullYear();
-
-    const rows = Array.from({ length: count }, (_, i) => {
-      const d = new Date(
-        from.getFullYear(),
-        from.getMonth(),
-        from.getDate() + i
-      );
-      const short = MONTHS[d.getMonth()].short;
-      const label = sameMonth
-        ? String(d.getDate())
-        : `${pad2(d.getDate())} ${short}`;
-      const fullLabel = `${short} ${pad2(d.getDate())}, ${d.getFullYear()}`;
-
-      // Same simulated "today" cutoff as the Day-Wise view (Nov 24, 2026)
-      const beyondCutoff =
-        d.getFullYear() === 2026 && d.getMonth() === 10 && d.getDate() > 24;
-
-      return buildDayRow(d, label, fullLabel, beyondCutoff);
-    });
-
-    return { rows, from, to, swapped, clamped };
+    return { from, to, swapped, clamped };
   }, [rangeStart, rangeEnd]);
 
-  const activeData =
-    viewType === "day"
-      ? dayWiseChartData
-      : viewType === "month"
-      ? monthWiseChartData
-      : rangeResult.rows;
+  // What to ask the backend for, or null while the inputs are incomplete
+  const query = useMemo(() => {
+    const build = (from: Date, to: Date, groupBy: "day" | "month") =>
+      `start_date=${toIsoDate(from)}&end_date=${toIsoDate(to)}&group_by=${groupBy}`;
+
+    if (viewType === "day") {
+      return isValidYear(dayWiseYear)
+        ? build(
+            new Date(dayWiseYear, selectedMonth, 1),
+            new Date(dayWiseYear, selectedMonth + 1, 0),
+            "day"
+          )
+        : null;
+    }
+    if (viewType === "month") {
+      return isValidYear(monthWiseYear)
+        ? build(
+            new Date(monthWiseYear, 0, 1),
+            new Date(monthWiseYear, 11, 31),
+            "month"
+          )
+        : null;
+    }
+    return rangeResult.from && rangeResult.to
+      ? build(rangeResult.from, rangeResult.to, "day")
+      : null;
+  }, [viewType, selectedMonth, dayWiseYear, monthWiseYear, rangeResult]);
+
+  // The query is kept with its answer, so data of another period is never drawn
+  const [loaded, setLoaded] = useState<{
+    query: string;
+    data: UtilizationData;
+  } | null>(null);
+  const [failed, setFailed] = useState<{
+    query: string;
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!query) return;
+    let isCurrent = true;
+
+    const load = () => {
+      fetchUtilization(query)
+        .then((data) => {
+          if (!isCurrent) return;
+          setLoaded({ query, data });
+          setFailed(null);
+        })
+        .catch((err) => {
+          if (!isCurrent) return;
+          setFailed({
+            query,
+            message:
+              err instanceof Error ? err.message : "Failed to load utilization.",
+          });
+        });
+    };
+
+    load();
+    const timer = window.setInterval(load, REFRESH_INTERVAL_MS);
+    return () => {
+      isCurrent = false;
+      window.clearInterval(timer);
+    };
+  }, [query]);
+
+  // Machines stay listed while another period is loading
+  const machines = useMemo(() => loaded?.data.machines ?? [], [loaded]);
+  const errorText = failed && failed.query === query ? failed.message : null;
+  const isLoading =
+    query !== null && loaded?.query !== query && errorText === null;
+
+  const chartData = useMemo(() => {
+    if (!loaded || loaded.query !== query) return [];
+    const { rows, machines: all } = loaded.data;
+    const singleMonth =
+      rows.length > 0 &&
+      rows[0].period.slice(0, 7) === rows[rows.length - 1].period.slice(0, 7);
+    return rows.map((row) => buildChartRow(row, all, singleMonth));
+  }, [loaded, query]);
+
+  const colorOf = (id: string) =>
+    lineColor(machines.findIndex((m) => m.id === id));
+
+  // Keeps tooltip and legend in machine order (they sort by name: 1, 10, 2), overall last
+  const seriesOrder = (dataKey: string) => {
+    const index = machines.findIndex(
+      (m) => dataKey === pctKey(m.id) || dataKey === hrsKey(m.id)
+    );
+    return index === -1 ? machines.length : index;
+  };
+
+  // Filtered machines for the checkbox strip
+  const visibleCheckboxMachines = useMemo(() => {
+    const q = machineSearch.trim().toLowerCase();
+    if (!q) return machines;
+    return machines.filter(
+      (m) => m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q)
+    );
+  }, [machines, machineSearch]);
+
+  const toggleMachineCheckbox = (id: string) => {
+    setUncheckedMachineIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleSelectAll = () => {
+    setUncheckedMachineIds([]);
+    setHiddenSeries({}); // Also re-enable any lines hidden via legend clicks
+  };
+
+  const handleClearAll = () => {
+    setUncheckedMachineIds(machines.map((m) => m.id));
+  };
 
   // Machines that are currently ticked
-  const selectedMachines = useMemo(
-    () => FLEET_MACHINES_10.filter((m) => checkedMachineIds.includes(m.id)),
-    [checkedMachineIds]
-  );
-
-  // Fixed "Overall Fleet" values across ALL machines (independent of selected machines)
-  const chartData = useMemo(
-    () =>
-      activeData.map((row) => {
-        let sumPct = 0;
-        let sumHrs = 0;
-        let count = 0;
-        FLEET_MACHINES_10.forEach((m) => {
-          const p = row[`${m.id}_pct`];
-          const h = row[`${m.id}_hrs`];
-          if (typeof p === "number" && typeof h === "number") {
-            sumPct += p;
-            sumHrs += h;
-            count += 1;
-          }
-        });
-        return {
-          ...row,
-          [OVERALL_PCT]: count ? Number((sumPct / count).toFixed(1)) : null,
-          [OVERALL_HRS]: count ? Number((sumHrs / count).toFixed(1)) : null,
-        } as Record<string, any>;
-      }),
-    [activeData]
+  const selectedMachines = machines.filter(
+    (m) => !uncheckedMachineIds.includes(m.id)
   );
 
   // Interactive & Responsive Legend renderer (click any item to enable/disable its line)
@@ -421,6 +418,22 @@ export default function OperatingHoursAndPercentagePage() {
           rangeResult.to
         )}`
       : "select Start and End date";
+
+  const noteText =
+    errorText ??
+    (query === null
+      ? viewType === "range"
+        ? "Please select both a Start date and an End date."
+        : "Enter a year between 2000 and 2100."
+      : isLoading
+      ? "Loading utilization..."
+      : viewType !== "range"
+      ? null
+      : rangeResult.swapped
+      ? "End date was before Start date, so the dates were swapped."
+      : rangeResult.clamped
+      ? `Range is limited to ${MAX_RANGE_DAYS} days, showing ${rangeText}.`
+      : null);
 
   const pctSubtitle =
     viewType === "day"
@@ -694,27 +707,20 @@ export default function OperatingHoursAndPercentagePage() {
         </div>
       </div>
 
-      {/* Notes for the Date Range view */}
-      {viewType === "range" &&
-        (!rangeResult.from ||
-          rangeResult.swapped ||
-          rangeResult.clamped) && (
-          <div
-            style={{
-              backgroundColor: colors.bgCard,
-              borderColor: colors.border,
-              color: colors.textSecondary,
-              fontSize: fonts.xs,
-            }}
-            className="border rounded-2xl px-4 py-2.5 font-bold"
-          >
-            {!rangeResult.from
-              ? "Please select both a Start date and an End date."
-              : rangeResult.swapped
-              ? "End date was before Start date, so the dates were swapped."
-              : `Range is limited to ${MAX_RANGE_DAYS} days, showing ${rangeText}.`}
-          </div>
-        )}
+      {/* Notes: loading, errors, incomplete inputs and Date Range hints */}
+      {noteText && (
+        <div
+          style={{
+            backgroundColor: colors.bgCard,
+            borderColor: errorText ? "#f43f5e" : colors.border,
+            color: errorText ? "#f43f5e" : colors.textSecondary,
+            fontSize: fonts.xs,
+          }}
+          className="border rounded-2xl px-4 py-2.5 font-bold"
+        >
+          {noteText}
+        </div>
+      )}
 
       {/* =====================================================================
           ROW 2: SEARCH BAR + MACHINE CHECKBOX FILTER STRIP
@@ -737,7 +743,7 @@ export default function OperatingHoursAndPercentagePage() {
               type="text"
               value={machineSearch}
               onChange={(e) => setMachineSearch(e.target.value)}
-              placeholder="Search machines (e.g., M01, VF-2SS, Milling)..."
+              placeholder="Search machines by tag number or name..."
               style={{
                 backgroundColor: colors.bgPrimary,
                 borderColor: colors.border,
@@ -784,8 +790,7 @@ export default function OperatingHoursAndPercentagePage() {
         {/* Horizontal Machine Checkbox List (All Checked by Default) */}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 pt-1">
           {visibleCheckboxMachines.map((m) => {
-            const isChecked = checkedMachineIds.includes(m.id);
-            const lineColor = MACHINE_LINE_COLORS[m.id] || "#06b6d4";
+            const isChecked = !uncheckedMachineIds.includes(m.id);
 
             return (
               <label
@@ -799,7 +804,7 @@ export default function OperatingHoursAndPercentagePage() {
                   className="h-4 w-4 rounded accent-blue-500 cursor-pointer"
                 />
                 <span
-                  style={{ backgroundColor: lineColor }}
+                  style={{ backgroundColor: colorOf(m.id) }}
                   className="h-2.5 w-2.5 rounded-full shrink-0"
                 />
                 <span
@@ -809,7 +814,7 @@ export default function OperatingHoursAndPercentagePage() {
                   }}
                   className="font-bold tracking-wide uppercase group-hover:opacity-85 transition"
                 >
-                  {m.id} – {m.deviceName}
+                  {m.id} – {m.name}
                 </span>
               </label>
             );
@@ -885,6 +890,8 @@ export default function OperatingHoursAndPercentagePage() {
                   }}
                 />
                 <Tooltip
+                  itemSorter={(item) => seriesOrder(String(item.dataKey))}
+                  wrapperStyle={{ zIndex: 10 }} // In front of the legend
                   labelFormatter={(_, payload) =>
                     payload?.[0]?.payload?.fullLabel || ""
                   }
@@ -898,19 +905,20 @@ export default function OperatingHoursAndPercentagePage() {
                   }}
                 />
                 <Legend
+                  itemSorter={(item) => seriesOrder(String(item.dataKey))}
                   verticalAlign="bottom"
                   content={renderInteractiveLegend}
                 />
 
                 {selectedMachines.map((m) => {
-                  const strokeColor = MACHINE_LINE_COLORS[m.id] || "#06b6d4";
-                  const dataKey = `${m.id}_pct`;
+                  const strokeColor = colorOf(m.id);
+                  const dataKey = pctKey(m.id);
                   return (
                     <Line
                       key={m.id}
                       type="monotone"
                       dataKey={dataKey}
-                      name={`${m.id} (${m.deviceName})`}
+                      name={`${m.id} (${m.name})`}
                       stroke={strokeColor}
                       strokeWidth={2.2}
                       hide={Boolean(hiddenSeries[dataKey])}
@@ -1016,6 +1024,8 @@ export default function OperatingHoursAndPercentagePage() {
                   }}
                 />
                 <Tooltip
+                  itemSorter={(item) => seriesOrder(String(item.dataKey))}
+                  wrapperStyle={{ zIndex: 10 }} // In front of the legend
                   labelFormatter={(_, payload) =>
                     payload?.[0]?.payload?.fullLabel || ""
                   }
@@ -1029,19 +1039,20 @@ export default function OperatingHoursAndPercentagePage() {
                   }}
                 />
                 <Legend
+                  itemSorter={(item) => seriesOrder(String(item.dataKey))}
                   verticalAlign="bottom"
                   content={renderInteractiveLegend}
                 />
 
                 {selectedMachines.map((m) => {
-                  const strokeColor = MACHINE_LINE_COLORS[m.id] || "#10b981";
-                  const dataKey = `${m.id}_hrs`;
+                  const strokeColor = colorOf(m.id);
+                  const dataKey = hrsKey(m.id);
                   return (
                     <Line
                       key={m.id}
                       type="monotone"
                       dataKey={dataKey}
-                      name={`${m.id} (${m.deviceName})`}
+                      name={`${m.id} (${m.name})`}
                       stroke={strokeColor}
                       strokeWidth={2.2}
                       hide={Boolean(hiddenSeries[dataKey])}
