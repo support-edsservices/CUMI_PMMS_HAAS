@@ -1,8 +1,6 @@
 # backend/routes/live/liveDashboard.py
 # ORIGINAL LOGIC + DEBUG PRINTS (set DEBUG = False to silence)
 
-import json
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -10,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from config.db_config import db_cursor
 from config.settings import DB_MASTER, MACHINE_MASTER_TABLE, ONLINE_JSON_PATH
 from utils.day_hours import RunningHours, get_running_hours, optimizer_table_name
+from utils.live_data import read_live_data
 from utils.run_status import derive_run_status
 from utils.security import get_current_user
 
@@ -84,24 +83,6 @@ def _parse_alarms(raw_alarms: Any) -> list[dict[str, str]]:
     return parsed
 
 
-def _read_machine_json(sl_no: int) -> dict[str, Any] | None:
-    """Reads <ONLINE_JSON_PATH>/<sl_no>.json safely."""
-    json_file: Path = Path(ONLINE_JSON_PATH) / f"{sl_no}.json"
-    dbg(f"Looking for file: {json_file}")
-    dbg(f"  exists={json_file.exists()} is_file={json_file.is_file()}")
-    if not json_file.exists() or not json_file.is_file():
-        dbg("  -> FILE NOT FOUND")
-        return None
-    try:
-        with json_file.open("r", encoding="utf-8") as f:
-            data = json.load(f)
-        dbg(f"  -> read OK, top-level keys: {list(data.keys())}")
-        return data
-    except Exception as exc:
-        dbg(f"  -> READ/PARSE ERROR: {exc}")
-        return None
-
-
 def _build_machine_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]:
     sl_no = int(db_row.SL_NO)
     tag_no = str(db_row.TAG_NO).strip() if db_row.TAG_NO else f"M-{sl_no}"
@@ -118,10 +99,11 @@ def _build_machine_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]:
     )
 
     actual_hours_today = hours.today.get(optimizer_table_name(db_row.TAG_NO))
-    raw_json = _read_machine_json(sl_no)
+    raw_json, offline_reason = read_live_data(sl_no)
+    values: dict[str, Any] = raw_json.get("values") or {}
 
-    if not raw_json:
-        dbg("Returning OFFLINE default payload (jsonFound=False)")
+    if offline_reason:
+        dbg(f"Returning OFFLINE payload: {offline_reason}")
         return {
             "sl_no": sl_no,
             "id": tag_no,
@@ -130,11 +112,11 @@ def _build_machine_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]:
             "displayName": display_name,
             "ip_address": ip_address,
             "port_no": port_no,
-            "jsonFound": False,
-            "extractedAt": None,
-            "status": "Stopped",
+            "offlineReason": offline_reason,
+            "extractedAt": raw_json.get("extracted_at"),
+            "status": "Offline",
             "availability": "UNAVAILABLE",
-            "runStatus": "STOPPED",
+            "runStatus": "OFFLINE",
             "controllerMode": "N/A",
             "program": "N/A",
             "spindleSpeed": 0.0,
@@ -153,10 +135,9 @@ def _build_machine_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]:
             "m30Counter": 0,
             "emergencyStop": "UNKNOWN",
             "machineCondition": "Offline",
-            "alarms": [],
+            "alarms": _parse_alarms(values.get("ActiveAlarms")),  # Last known alarms
         }
 
-    values: dict[str, Any] = raw_json.get("values") or {}
     device_info: dict[str, Any] = raw_json.get("device") or {}
 
     availability = str(values.get("Availability", "UNAVAILABLE"))
@@ -187,7 +168,7 @@ def _build_machine_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]:
         "displayName": display_name,
         "ip_address": ip_address,
         "port_no": port_no,
-        "jsonFound": True,
+        "offlineReason": None,
         "extractedAt": raw_json.get("extracted_at"),
         "status": status_label,
         "availability": availability,

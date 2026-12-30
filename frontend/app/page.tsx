@@ -17,6 +17,7 @@ import {
   RefreshCw,
   LayoutGrid,
   Table as TableIcon,
+  WifiOff,
   Wrench,
 } from "lucide-react";
 import {
@@ -54,7 +55,7 @@ export interface LiveFleetMachine {
   displayName: string;
   ip_address: string;
   port_no: number;
-  jsonFound: boolean;
+  offlineReason: string | null; // Why there is no communication, null while online
   extractedAt: string | null;
   status: MachineRunState;
   availability: string;
@@ -191,6 +192,7 @@ export default function FirstPageCommandDashboard() {
   const runningCount = machines.filter((m) => m.status === "Running").length;
   const idleCount = machines.filter((m) => m.status === "Idle").length;
   const stoppedCount = machines.filter((m) => m.status === "Stopped").length;
+  const offlineCount = machines.filter((m) => m.status === "Offline").length;
   const maintenanceCount = machines.filter(
     (m) => m.status === "Maintenance"
   ).length;
@@ -222,6 +224,12 @@ export default function FirstPageCommandDashboard() {
       count: stoppedCount,
       pct: calcPct(stoppedCount),
       color: STATUS_COLORS.Stopped,
+    },
+    {
+      name: "Offline",
+      count: offlineCount,
+      pct: calcPct(offlineCount),
+      color: STATUS_COLORS.Offline,
     },
     ...(maintenanceCount > 0
       ? [
@@ -311,6 +319,24 @@ export default function FirstPageCommandDashboard() {
       iconWrap: "bg-[#ff2e2e]/25 border-[#ff2e2e]/45",
       icon: <AlertTriangle className="h-5 w-5 text-[#ff4d4d]" />,
     },
+    {
+      key: "Offline",
+      label: "Offline",
+      count: offlineCount,
+      pct: calcPct(offlineCount),
+      bg:
+        mode === "dark"
+          ? "linear-gradient(135deg, #334155 0%, #1e293b 100%)"
+          : "linear-gradient(135deg, #cbd5e1 0%, #f1f5f9 100%)",
+      border: "rgba(100, 116, 139, 0.55)",
+      pctColor: mode === "dark" ? "#cbd5e1" : "#475569",
+      iconWrap: "bg-slate-500/25 border-slate-500/45",
+      icon: (
+        <WifiOff
+          className={`h-5 w-5 ${mode === "dark" ? "text-slate-300" : "text-slate-600"}`}
+        />
+      ),
+    },
   ];
 
   // All active alarms across every machine (independent of the selected machine)
@@ -328,6 +354,8 @@ export default function FirstPageCommandDashboard() {
         <Pause className="h-4 w-4 fill-current shrink-0" />
       ) : status === "Stopped" ? (
         <AlertTriangle className="h-4 w-4 shrink-0" />
+      ) : status === "Offline" ? (
+        <WifiOff className="h-4 w-4 shrink-0" />
       ) : (
         <Wrench className="h-4 w-4 shrink-0" />
       );
@@ -464,16 +492,16 @@ export default function FirstPageCommandDashboard() {
       )}
 
       {/* =====================================================================
-          ROW 1: COMPACT HEADER KPI STRIP (4 Status Cards + Donut only)
+          ROW 1: COMPACT HEADER KPI STRIP (5 Status Cards + Donut only)
       ===================================================================== */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 w-full shrink-0">
-        {/* Left 9 Columns: 4 KPI Cards with count + percentage */}
+        {/* Left 9 Columns: 5 KPI Cards with count + percentage */}
         <div
           style={{
             backgroundColor: colors.bgCard,
             borderColor: colors.border,
           }}
-          className="xl:col-span-9 border rounded-2xl p-2.5 grid grid-cols-2 lg:grid-cols-4 gap-2.5 items-center"
+          className="xl:col-span-9 border rounded-2xl p-2.5 grid grid-cols-2 lg:grid-cols-5 gap-2.5 content-center"
         >
           {kpiCards.map((card) => (
             <div
@@ -1031,14 +1059,14 @@ export default function FirstPageCommandDashboard() {
               </button>
             </div>
 
-            {!selectedMachine.jsonFound && (
+            {selectedMachine.offlineReason && (
               <div
                 style={{ fontSize: fonts.xs }}
-                className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 font-semibold"
+                className={`px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 font-semibold ${
+                  mode === "dark" ? "text-amber-400" : "text-amber-800"
+                }`}
               >
-                JSON file{" "}
-                <span className="font-mono">{selectedMachine.sl_no}.json</span>{" "}
-                not found in OnlineJson folder.
+                Offline: {selectedMachine.offlineReason}
               </div>
             )}
 

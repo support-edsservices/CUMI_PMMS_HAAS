@@ -1,14 +1,13 @@
 # backend/routes/live/liveAlarms.py
 
 from datetime import datetime, timedelta, timezone
-import json
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends
 
 from config.db_config import db_cursor
-from config.settings import DB_MASTER, MACHINE_MASTER_TABLE, ONLINE_JSON_PATH
+from config.settings import DB_MASTER, MACHINE_MASTER_TABLE
+from utils.live_data import read_live_data
 from utils.security import get_current_user
 
 router = APIRouter(
@@ -33,18 +32,6 @@ def _format_utc_to_ist(raw_ts: str) -> str:
         return ist_dt.strftime("%d-%m-%Y %I:%M:%S %p IST")
     except Exception:
         return ts
-
-
-def _read_machine_json(sl_no: int) -> dict[str, Any] | None:
-    """Reads <ONLINE_JSON_PATH>/<sl_no>.json strictly by Master Table SL_NO."""
-    json_file: Path = Path(ONLINE_JSON_PATH) / f"{sl_no}.json"
-    if not json_file.exists() or not json_file.is_file():
-        return None
-    try:
-        with json_file.open("r", encoding="utf-8-sig") as f:
-            return json.load(f)
-    except Exception:
-        return None
 
 
 @router.get("")
@@ -77,8 +64,8 @@ def get_all_live_alarms(
 
         master_machine_title = display_name or machine_name or tag_no
 
-        raw_json = _read_machine_json(sl_no)
-        if not raw_json:
+        raw_json, offline_reason = read_live_data(sl_no)
+        if offline_reason:
             offline_machines.append(
                 {
                     "sl_no": sl_no,
@@ -86,13 +73,16 @@ def get_all_live_alarms(
                     "machineName": machine_name,
                     "displayName": display_name,
                     "deviceName": master_machine_title,
+                    "offlineReason": offline_reason,
                 }
             )
-            continue
 
+        # An offline machine keeps its last known alarms in the list
         values: dict[str, Any] = raw_json.get("values") or {}
 
-        run_status = str(values.get("RunStatus", "STOPPED")).strip()
+        run_status = (
+            "OFFLINE" if offline_reason else str(values.get("RunStatus", "STOPPED")).strip()
+        )
         machine_condition = str(values.get("MachineCondition", "Normal")).strip()
         extracted_at = raw_json.get("extracted_at")
 

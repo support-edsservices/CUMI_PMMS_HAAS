@@ -26,7 +26,7 @@ MAX_GAP = timedelta(minutes=5)
 def _get_segments(
     cursor: pyodbc.Cursor, table_name: str, start: datetime, end: datetime, now: datetime
 ) -> list[dict[str, Any]]:
-    """Joins readings with the same status and program into segments. Gaps are left out."""
+    """Joins readings with the same status and program into segments. Gaps and Offline are left out."""
     # SQL Server does the joining, because one day has more than 4000 readings per machine
     cursor.execute(
         f"""
@@ -68,6 +68,8 @@ def _get_segments(
             continue
 
         run_status = derive_run_status(block.run_status)
+        if run_status == "Offline":
+            continue
         previous = segments[-1] if segments else None
         if (
             previous

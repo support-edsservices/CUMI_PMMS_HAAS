@@ -1,14 +1,13 @@
 # backend/routes/live/machineInspector.py
 
-import json
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from config.db_config import db_cursor
-from config.settings import DB_MASTER, MACHINE_MASTER_TABLE, ONLINE_JSON_PATH
+from config.settings import DB_MASTER, MACHINE_MASTER_TABLE
 from utils.day_hours import RunningHours, get_running_hours, optimizer_table_name
+from utils.live_data import read_live_data
 from utils.run_status import derive_run_status
 from utils.security import get_current_user
 
@@ -72,18 +71,6 @@ def _parse_alarms(raw_alarms: Any) -> list[dict[str, str]]:
     return parsed
 
 
-def _read_machine_json(sl_no: int) -> dict[str, Any] | None:
-    """Reads <ONLINE_JSON_PATH>/<sl_no>.json strictly by Master Table SL_NO."""
-    json_file: Path = Path(ONLINE_JSON_PATH) / f"{sl_no}.json"
-    if not json_file.exists() or not json_file.is_file():
-        return None
-    try:
-        with json_file.open("r", encoding="utf-8-sig") as f:
-            return json.load(f)
-    except Exception:
-        return None
-
-
 def _build_inspector_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]:
     # Strictly take machine identity from dbo.MachineMaster
     sl_no = int(db_row.SL_NO)
@@ -105,9 +92,11 @@ def _build_inspector_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]
         "elapsedHoursMonth": hours.elapsed_month,
     }
 
-    raw_json = _read_machine_json(sl_no)
+    raw_json, offline_reason = read_live_data(sl_no)
+    values: dict[str, Any] = raw_json.get("values") or {}
+    alarms = _parse_alarms(values.get("ActiveAlarms"))
 
-    if not raw_json:
+    if offline_reason:
         return {
             "sl_no": sl_no,
             "id": tag_no,
@@ -117,10 +106,10 @@ def _build_inspector_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]
             "deviceName": master_label,
             "ip_address": ip_address,
             "port_no": port_no,
-            "jsonFound": False,
-            "extractedAt": None,
-            "status": "Stopped",
-            "runStatus": "STOPPED",
+            "offlineReason": offline_reason,
+            "extractedAt": raw_json.get("extracted_at"),
+            "status": "Offline",
+            "runStatus": "OFFLINE",
             "availability": "UNAVAILABLE",
             "controllerMode": "N/A",
             "program": "N/A",
@@ -142,11 +131,9 @@ def _build_inspector_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]
             "m30Counter": 0,
             "emergencyStop": "UNKNOWN",
             "machineCondition": "Offline",
-            "todayTotalAlarms": 0,
-            "alarms": [],
+            "todayTotalAlarms": len(alarms),
+            "alarms": alarms,  # Last known alarms
         }
-
-    values: dict[str, Any] = raw_json.get("values") or {}
 
     run_status = str(values.get("RunStatus", "STOPPED"))
     status_label = derive_run_status(run_status)
@@ -155,7 +142,6 @@ def _build_inspector_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]
         values.get("MaxPurchSpindleSpeed") or values.get("MainSpMaxOpenLoopSpeed"),
         12000,
     )
-    alarms = _parse_alarms(values.get("ActiveAlarms"))
 
     return {
         "sl_no": sl_no,
@@ -166,7 +152,7 @@ def _build_inspector_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]
         "deviceName": master_label,
         "ip_address": ip_address,
         "port_no": port_no,
-        "jsonFound": True,
+        "offlineReason": None,
         "extractedAt": raw_json.get("extracted_at"),
         "status": status_label,
         "runStatus": run_status,

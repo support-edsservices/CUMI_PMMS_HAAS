@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   Play,
   Pause,
+  WifiOff,
   Wrench,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
@@ -290,6 +291,8 @@ export default function ActiveAlarmsPage() {
                     <Pause className="h-3 w-3 fill-current shrink-0" />
                   ) : mappedStatus === "Stopped" ? (
                     <AlertTriangle className="h-3 w-3 shrink-0" />
+                  ) : mappedStatus === "Offline" ? (
+                    <WifiOff className="h-3 w-3 shrink-0" />
                   ) : (
                     <Wrench className="h-3 w-3 shrink-0" />
                   );

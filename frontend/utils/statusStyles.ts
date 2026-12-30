@@ -1,6 +1,12 @@
 import type { ThemeMode } from "@/context/ThemeContext";
 
-export type MachineRunState = "Running" | "Idle" | "Stopped" | "Maintenance";
+/** Offline means there is no communication with the machine, so its real status is not known. */
+export type MachineRunState =
+  | "Running"
+  | "Idle"
+  | "Stopped"
+  | "Offline"
+  | "Maintenance";
 
 /**
  * Canonical fleet status palette matching the first page (Command Dashboard).
@@ -10,6 +16,7 @@ export const STATUS_COLORS: Record<MachineRunState, string> = {
   Running: "#00e676",
   Idle: "#ffca28",
   Stopped: "#ff2e2e",
+  Offline: "#64748b",
   Maintenance: "#5b8def",
 };
 
@@ -71,6 +78,20 @@ export function getStatusStyle(
             ? "linear-gradient(180deg, rgba(255, 46, 46, 0.16) 0%, rgba(13, 21, 38, 0.98) 100%)"
             : "linear-gradient(180deg, rgba(255, 46, 46, 0.12) 0%, #ffffff 100%)",
       };
+    case "Offline":
+      return {
+        bannerBg: "#64748b",
+        bannerText: "#ffffff",
+        bannerShadow: "0 4px 14px rgba(100, 116, 139, 0.35)",
+        barColor: "#64748b",
+        pctText: mode === "dark" ? "#94a3b8" : "#64748b",
+        kpiText: mode === "dark" ? "#94a3b8" : "#475569",
+        border: "rgba(100, 116, 139, 0.45)",
+        cardBg:
+          mode === "dark"
+            ? "linear-gradient(180deg, rgba(100, 116, 139, 0.2) 0%, rgba(13, 21, 38, 0.98) 100%)"
+            : "linear-gradient(180deg, rgba(100, 116, 139, 0.18) 0%, #ffffff 100%)",
+      };
     case "Maintenance":
       return {
         bannerBg: "#5b8def",
@@ -94,11 +115,13 @@ export function deriveStatusFromRunStatus(runStatus: string): MachineRunState {
   if (upper === "ACTIVE" || upper === "EXECUTING" || upper === "RUNNING") {
     return "Running";
   }
+  if (upper === "OFFLINE" || upper === "UNAVAILABLE") {
+    return "Offline";
+  }
   if (
     upper === "STOPPED" ||
     upper === "INTERRUPTED" ||
     upper === "PROGRAM_STOPPED" ||
-    upper === "UNAVAILABLE" ||
     upper === ""
   ) {
     return "Stopped";

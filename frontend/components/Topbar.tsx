@@ -22,6 +22,42 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
   const { mode, toggleMode, fontScale, setFontScale, fonts, colors } = useTheme();
   const { user, isAuthenticated, logout } = useAuth();
 
+  // Light mode: starts in the navy of the sidebar and turns blue, like the login page
+  const look =
+    mode === "light"
+      ? {
+          bar: "linear-gradient(90deg, #1e293b 0%, #075985 55%, #0369a1 100%)",
+          barBorder: "#075985",
+          buttonBg: "rgba(255, 255, 255, 0.1)",
+          buttonBorder: "rgba(255, 255, 255, 0.35)",
+          buttonText: "#ffffff",
+          modeText: "#ffffff",
+          mutedText: "#f0f9ff",
+          selectedBg: "#ffffff",
+          selectedText: "#075985",
+          avatarBg: "#ffffff",
+          avatarBorder: "#bae6fd",
+          avatarText: "#075985",
+          name: "#ffffff",
+          role: "#e0f2fe",
+        }
+      : {
+          bar: colors.bgShell,
+          barBorder: colors.shellBorder,
+          buttonBg: colors.bgPrimary,
+          buttonBorder: colors.border,
+          buttonText: colors.textSecondary,
+          modeText: colors.textPrimary,
+          mutedText: colors.textMuted,
+          selectedBg: colors.accentBg,
+          selectedText: colors.accent,
+          avatarBg: colors.accentBg,
+          avatarBorder: colors.accent,
+          avatarText: colors.accent,
+          name: colors.shellTextPrimary,
+          role: colors.shellTextMuted,
+        };
+
   const handleLogout = async () => {
     await logout();
     router.replace("/login");
@@ -30,8 +66,8 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
   return (
     <header
       style={{
-        backgroundColor: colors.bgShell,
-        borderColor: colors.shellBorder,
+        background: look.bar,
+        borderColor: look.barBorder,
       }}
       className="h-16 w-full sticky top-0 z-20 border-b px-4 md:px-8 flex items-center justify-between gap-4 transition-colors duration-200"
     >
@@ -40,9 +76,9 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
         <button
           onClick={onToggleSidebar}
           style={{
-            backgroundColor: colors.bgPrimary,
-            borderColor: colors.border,
-            color: colors.textSecondary,
+            backgroundColor: look.buttonBg,
+            borderColor: look.buttonBorder,
+            color: look.buttonText,
           }}
           className="p-2 rounded-lg border hover:opacity-80 transition"
           aria-label="Toggle Sidebar"
@@ -58,20 +94,20 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
         {/* Font Scale Switcher (Compact / Default / Large for TV) */}
         <div
           style={{
-            backgroundColor: colors.bgPrimary,
-            borderColor: colors.border,
+            backgroundColor: look.buttonBg,
+            borderColor: look.buttonBorder,
           }}
           className="hidden md:flex items-center gap-1 p-1 rounded-lg border"
         >
-          <Type style={{ color: colors.textMuted }} className="h-3.5 w-3.5 ml-1.5 mr-1" />
+          <Type style={{ color: look.mutedText }} className="h-3.5 w-3.5 ml-1.5 mr-1" />
           {(["compact", "default", "large"] as FontScale[]).map((scale) => (
             <button
               key={scale}
               onClick={() => setFontScale(scale)}
               style={{
                 fontSize: fonts.xs,
-                backgroundColor: fontScale === scale ? colors.accentBg : "transparent",
-                color: fontScale === scale ? colors.accent : colors.textMuted,
+                backgroundColor: fontScale === scale ? look.selectedBg : "transparent",
+                color: fontScale === scale ? look.selectedText : look.mutedText,
               }}
               className="px-2.5 py-0.5 rounded capitalize font-medium transition"
             >
@@ -84,9 +120,9 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
         <button
           onClick={toggleMode}
           style={{
-            backgroundColor: colors.bgPrimary,
-            borderColor: colors.border,
-            color: colors.textPrimary,
+            backgroundColor: look.buttonBg,
+            borderColor: look.buttonBorder,
+            color: look.modeText,
             fontSize: fonts.xs,
           }}
           className="flex items-center gap-2 px-3 py-2 rounded-lg border font-medium hover:opacity-85 transition"
@@ -99,7 +135,7 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
             </>
           ) : (
             <>
-              <Moon className="h-4 w-4 text-sky-600" />
+              <Moon className="h-4 w-4 text-sky-200" />
               <span className="hidden sm:inline">Dark Mode</span>
             </>
           )}
@@ -110,13 +146,13 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
           <div className="flex items-center gap-3 pl-1">
             <div className="hidden lg:block text-right">
               <p
-                style={{ fontSize: fonts.sm, color: colors.shellTextPrimary }}
+                style={{ fontSize: fonts.sm, color: look.name }}
                 className="font-semibold leading-none"
               >
                 {user.name}
               </p>
               <p
-                style={{ fontSize: fonts.xs, color: colors.shellTextMuted }}
+                style={{ fontSize: fonts.xs, color: look.role }}
                 className="mt-1 uppercase"
               >
                 {user.role}
@@ -125,9 +161,9 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
 
             <div
               style={{
-                backgroundColor: colors.accentBg,
-                borderColor: colors.accent,
-                color: colors.accent,
+                backgroundColor: look.avatarBg,
+                borderColor: look.avatarBorder,
+                color: look.avatarText,
                 fontSize: fonts.sm,
               }}
               className="h-9 w-9 rounded-full border flex items-center justify-center font-bold shrink-0"
@@ -138,9 +174,9 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
             <button
               onClick={handleLogout}
               style={{
-                backgroundColor: colors.bgPrimary,
-                borderColor: colors.border,
-                color: colors.textSecondary,
+                backgroundColor: look.buttonBg,
+                borderColor: look.buttonBorder,
+                color: look.buttonText,
                 fontSize: fonts.xs,
               }}
               className="flex items-center gap-1.5 px-3 py-2 rounded-lg border font-medium hover:text-rose-500 transition"
@@ -153,9 +189,9 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
           <button
             onClick={() => router.push("/login")}
             style={{
-              backgroundColor: colors.accentBg,
-              borderColor: colors.accent,
-              color: colors.accent,
+              backgroundColor: look.selectedBg,
+              borderColor: look.avatarBorder,
+              color: look.selectedText,
               fontSize: fonts.sm,
             }}
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border font-semibold"

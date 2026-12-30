@@ -21,6 +21,7 @@ import {
   BarChart3,
   Play,
   Pause,
+  WifiOff,
   Wrench,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
@@ -64,7 +65,7 @@ export interface InspectorMachine {
   deviceName: string;
   ip_address: string;
   port_no: number;
-  jsonFound: boolean;
+  offlineReason: string | null; // Why there is no communication, null while online
   extractedAt: string | null;
   status: MachineRunState;
   runStatus: string;
@@ -127,9 +128,15 @@ const startOfToday = () => {
   return d.getTime();
 };
 
-// Maintenance is shown in the Stopped lane of the graph
-const toLane = (s: MachineRunState): Lane =>
-  s === "Running" ? "Running" : s === "Idle" ? "Idle" : "Stopped";
+// Maintenance is shown in the Stopped lane. Offline has no lane, it leaves a gap in the graph.
+const toLane = (s: MachineRunState): Lane | null =>
+  s === "Offline"
+    ? null
+    : s === "Running"
+    ? "Running"
+    : s === "Idle"
+    ? "Idle"
+    : "Stopped";
 
 const fmtDuration = (ms: number) => {
   const totalMin = Math.round(ms / 60000);
@@ -151,7 +158,12 @@ function buildTimeline(
   dayStart: number,
   now: number
 ): { segments: TimelineSeg[]; source: "server" | "session" } {
-  const clip = (lane: Lane, start: number, end: number): TimelineSeg | null => {
+  const clip = (
+    lane: Lane | null,
+    start: number,
+    end: number
+  ): TimelineSeg | null => {
+    if (lane === null) return null;
     const s = Math.max(start, dayStart);
     const e = Math.min(end, now);
     if (!Number.isFinite(s) || !Number.isFinite(e) || e - s < 1000) return null;
@@ -536,6 +548,8 @@ export default function MachineWiseInspectorPage() {
       <Pause className="h-3.5 w-3.5 fill-current shrink-0" />
     ) : activeMachine.status === "Stopped" ? (
       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+    ) : activeMachine.status === "Offline" ? (
+      <WifiOff className="h-3.5 w-3.5 shrink-0" />
     ) : (
       <Wrench className="h-3.5 w-3.5 shrink-0" />
     );
@@ -646,13 +660,14 @@ export default function MachineWiseInspectorPage() {
         </div>
       )}
 
-      {!activeMachine.jsonFound && (
+      {activeMachine.offlineReason && (
         <div
           style={{ fontSize: fonts.xs }}
-          className="px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 font-semibold"
+          className={`px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 font-semibold ${
+            mode === "dark" ? "text-amber-400" : "text-amber-800"
+          }`}
         >
-          Live telemetry file not available for SL #{activeMachine.sl_no}.
-          Showing offline defaults.
+          Offline: {activeMachine.offlineReason}
         </div>
       )}
 
@@ -1195,14 +1210,17 @@ export default function MachineWiseInspectorPage() {
                   ? Math.round((ms / timeline.trackedMs) * 100)
                   : 0;
               const isCurrent = lane === currentLane;
+              const edgeColor = isCurrent ? laneColor(lane) : colors.border;
               return (
                 <div
                   key={lane}
                   style={{
                     backgroundColor: colors.bgPrimary,
-                    borderColor: isCurrent ? laneColor(lane) : colors.border,
                     borderTopWidth: "3px",
                     borderTopColor: laneColor(lane),
+                    borderRightColor: edgeColor,
+                    borderBottomColor: edgeColor,
+                    borderLeftColor: edgeColor,
                   }}
                   className="rounded-xl border px-2.5 py-2"
                 >

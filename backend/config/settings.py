@@ -176,6 +176,9 @@ def get_cookie_security_params(
 
 ONLINE_JSON_PATH = r"D:\CUMI_PMMS\dataCollection\OnlineJson"
 
+# A machine without new live data for this long is Offline. The collector reads every 20 seconds.
+OFFLINE_AFTER_SECONDS = 120
+
 ALARM_HISTORY = 'CUMI_ALARM_HISTORY'
 
 # Shift names allowed in Shift Master. Keep the same as READING_TYPE in dataCollection/config.py
