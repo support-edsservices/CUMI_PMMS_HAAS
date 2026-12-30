@@ -240,7 +240,7 @@ export default function MachineMasterEntryPage() {
   };
 
   return (
-    <div className="w-full space-y-4">
+    <div className="w-full space-y-2">
       {/* =====================================================================
           ROW 1: HEADER BAR WITH "+ ADD MACHINE" BUTTON & REFRESH
       ===================================================================== */}
@@ -338,7 +338,7 @@ export default function MachineMasterEntryPage() {
         className="border rounded-2xl p-6"
       >
         {/* Table Header & Search */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
           <h2
             style={{ fontSize: fonts.base, color: colors.textPrimary }}
             className="font-extrabold"
@@ -362,7 +362,7 @@ export default function MachineMasterEntryPage() {
                 color: colors.textPrimary,
                 fontSize: fonts.xs,
               }}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border outline-none focus:ring-2 focus:ring-cyan-500/40"
+              className="w-full pl-10 pr-4 py-1.5 rounded-xl border outline-none focus:ring-2 focus:ring-cyan-500/40"
             />
           </div>
         </div>
@@ -438,31 +438,31 @@ export default function MachineMasterEntryPage() {
                   >
                     <td
                       style={{ fontSize: fonts.xs, color: colors.textPrimary }}
-                      className="px-4 py-3.5 font-mono font-bold whitespace-nowrap"
+                      className="px-4 py-2 font-mono font-bold whitespace-nowrap"
                     >
                       {row.SL_NO}
                     </td>
                     <td
                       style={{ fontSize: fonts.xs, color: colors.accent }}
-                      className="px-4 py-3.5 font-mono font-extrabold whitespace-nowrap"
+                      className="px-4 py-2 font-mono font-extrabold whitespace-nowrap"
                     >
                       {row.TAG_NO}
                     </td>
                     <td
                       style={{ fontSize: fonts.xs, color: colors.textPrimary }}
-                      className="px-4 py-3.5 font-mono font-bold"
+                      className="px-4 py-2 font-mono font-bold"
                     >
                       {row.order_no}
                     </td>
                     <td
                       style={{ fontSize: fonts.xs, color: colors.textPrimary }}
-                      className="px-4 py-3.5 font-mono font-semibold whitespace-nowrap"
+                      className="px-4 py-2 font-mono font-semibold whitespace-nowrap"
                     >
                       {row.MachineName}
                     </td>
                     <td
                       style={{ fontSize: fonts.xs, color: colors.textPrimary }}
-                      className="px-4 py-3.5 font-bold whitespace-nowrap"
+                      className="px-4 py-2 font-bold whitespace-nowrap"
                     >
                       {row.DisplayName}
                     </td>
@@ -471,17 +471,17 @@ export default function MachineMasterEntryPage() {
                         fontSize: fonts.xs,
                         color: colors.textSecondary,
                       }}
-                      className="px-4 py-3.5 font-mono whitespace-nowrap"
+                      className="px-4 py-2 font-mono whitespace-nowrap"
                     >
                       {row.ip_address}
                     </td>
                     <td
                       style={{ fontSize: fonts.xs, color: colors.textPrimary }}
-                      className="px-4 py-3.5 font-mono font-bold"
+                      className="px-4 py-2 font-mono font-bold"
                     >
                       {row.PORT_NO}
                     </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap">
+                    <td className="px-4 py-2 whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
