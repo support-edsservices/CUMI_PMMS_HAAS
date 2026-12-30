@@ -70,14 +70,17 @@ export interface LiveFleetMachine {
   xAxisPos: number;
   yAxisPos: number;
   zAxisPos: number;
-  targetHoursToday: number;
-  machineRunTimeHrs: number;
+  targetHoursToday: number | null; // Length of the Day Overall shift
+  actualHoursToday: number | null; // From the optimizer table, null when there are no readings
   accumulatedTimeHrs: number;
   m30Counter: number;
   emergencyStop: string;
   machineCondition: string;
   alarms: MachineAlarm[];
 }
+
+const formatHours = (hours: number | null, emptyText: string) =>
+  typeof hours === "number" ? `${hours}h` : emptyText;
 
 const POLL_INTERVAL_MS = 30000; // Fetch once every 30 seconds
 
@@ -338,8 +341,6 @@ export default function FirstPageCommandDashboard() {
 
   const renderMachineCard = (machine: LiveFleetMachine) => {
     const st = getStatusBannerStyle(machine.status);
-    const targetHrs = machine.targetHoursToday ?? 24;
-    const actualHrs = machine.machineRunTimeHrs ?? 0;
 
     return (
       <button
@@ -408,7 +409,7 @@ export default function FirstPageCommandDashboard() {
               style={{ fontSize: fonts.base, color: colors.textPrimary }}
               className=" leading-tight"
             >
-              {targetHrs}h
+              {formatHours(machine.targetHoursToday, "Not set")}
             </p>
           </div>
 
@@ -423,7 +424,7 @@ export default function FirstPageCommandDashboard() {
               style={{ fontSize: fonts.base, color: colors.textPrimary }}
               className="leading-tight"
             >
-              {actualHrs}h
+              {formatHours(machine.actualHoursToday, "0h")}
             </p>
           </div>
         </div>
@@ -727,11 +728,16 @@ export default function FirstPageCommandDashboard() {
                 <tbody>
                   {machines.map((machine) => {
                     const st = getStatusBannerStyle(machine.status);
-                    const targetHrs = machine.targetHoursToday ?? 24;
-                    const actualHrs = machine.machineRunTimeHrs ?? 0;
                     const efficiencyPct =
-                      targetHrs > 0
-                        ? Math.min(100, Math.round((actualHrs / targetHrs) * 100))
+                      machine.targetHoursToday && machine.actualHoursToday
+                        ? Math.min(
+                            100,
+                            Math.round(
+                              (machine.actualHoursToday /
+                                machine.targetHoursToday) *
+                                100
+                            )
+                          )
                         : 0;
 
                     return (
@@ -818,7 +824,7 @@ export default function FirstPageCommandDashboard() {
                           }}
                           className="py-3 px-4 font-bold whitespace-nowrap"
                         >
-                          {targetHrs}h
+                          {formatHours(machine.targetHoursToday, "Not set")}
                         </td>
 
                         {/* ACTUAL */}
@@ -829,7 +835,7 @@ export default function FirstPageCommandDashboard() {
                           }}
                           className="py-3 px-4 font-bold whitespace-nowrap"
                         >
-                          {actualHrs}h
+                          {formatHours(machine.actualHoursToday, "0h")}
                         </td>
 
                         {/* PROGRESS BAR + PERCENTAGE */}
@@ -1127,8 +1133,8 @@ export default function FirstPageCommandDashboard() {
                     style={{ color: colors.textPrimary }}
                     className="font-bold"
                   >
-                    : {selectedMachine.targetHoursToday ?? 24}h /{" "}
-                    {selectedMachine.machineRunTimeHrs}h
+                    : {formatHours(selectedMachine.targetHoursToday, "Not set")}{" "}
+                    / {formatHours(selectedMachine.actualHoursToday, "0h")}
                   </span>
                 </div>
               </div>

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from config.db_config import db_cursor
 from config.settings import DB_MASTER, MACHINE_MASTER_TABLE, ONLINE_JSON_PATH
+from utils.day_hours import get_today_hours, optimizer_table_name
 from utils.security import get_current_user
 
 DEBUG = True
@@ -118,7 +119,9 @@ def _read_machine_json(sl_no: int) -> dict[str, Any] | None:
         return None
 
 
-def _build_machine_payload(db_row: Any) -> dict[str, Any]:
+def _build_machine_payload(
+    db_row: Any, target_hours: float | None, actual_hours: dict[str, float]
+) -> dict[str, Any]:
     sl_no = int(db_row.SL_NO)
     tag_no = str(db_row.TAG_NO).strip() if db_row.TAG_NO else f"M-{sl_no}"
     order_no = int(db_row.order_no) if db_row.order_no is not None else 0
@@ -133,6 +136,7 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
         f"MachineName={db_row.MachineName!r} DisplayName={db_row.DisplayName!r}"
     )
 
+    actual_hours_today = actual_hours.get(optimizer_table_name(db_row.TAG_NO))
     raw_json = _read_machine_json(sl_no)
 
     if not raw_json:
@@ -162,8 +166,8 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
             "xAxisPos": 0.0,
             "yAxisPos": 0.0,
             "zAxisPos": 0.0,
-            "targetHoursToday": 24.0,
-            "machineRunTimeHrs": 0.0,
+            "targetHoursToday": target_hours,
+            "actualHoursToday": actual_hours_today,
             "accumulatedTimeHrs": 0.0,
             "m30Counter": 0,
             "emergencyStop": "UNKNOWN",
@@ -184,9 +188,7 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
 
     status_label = _derive_dashboard_status(run_status)
 
-    run_time_sec = _safe_float(values.get("MachineRunTime"), 0.0)
     spindle_time_sec = _safe_float(values.get("SpindleTime"), 0.0)
-    target_hours_today = _safe_float(values.get("TargetHours"), 24.0)
 
     dbg(
         f"Raw: SpindleSpeed={values.get('SpindleSpeed')!r} "
@@ -221,8 +223,8 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
         "xAxisPos": round(_safe_float(values.get("X_Axis_Actual_Position"), 0.0), 4),
         "yAxisPos": round(_safe_float(values.get("Y_Axis_Actual_Position"), 0.0), 4),
         "zAxisPos": round(_safe_float(values.get("Z_Axis_Actual_Position"), 0.0), 4),
-        "targetHoursToday": round(target_hours_today, 2),
-        "machineRunTimeHrs": round(run_time_sec / 3600.0, 2),
+        "targetHoursToday": target_hours,
+        "actualHoursToday": actual_hours_today,
         "accumulatedTimeHrs": round(spindle_time_sec / 3600.0, 2),
         "m30Counter": _safe_int(values.get("M30Counter1"), 0),
         "emergencyStop": estop,
@@ -231,7 +233,7 @@ def _build_machine_payload(db_row: Any) -> dict[str, Any]:
     }
     dbg(
         f"FINAL: status={payload['status']} spindleSpeed={payload['spindleSpeed']} "
-        f"targetHrs={payload['targetHoursToday']} runHrs={payload['machineRunTimeHrs']} "
+        f"targetHrs={payload['targetHoursToday']} runHrs={payload['actualHoursToday']} "
         f"spindleHrs={payload['accumulatedTimeHrs']} alarms={len(payload['alarms'])}"
     )
     return payload
@@ -261,7 +263,8 @@ def get_all_live_machines(
 
     dbg(f"MachineMaster rows fetched: {len(rows)}")
 
-    machines = [_build_machine_payload(r) for r in rows]
+    target_hours, actual_hours = get_today_hours()
+    machines = [_build_machine_payload(r, target_hours, actual_hours) for r in rows]
 
     return {
         "machines": machines,
@@ -295,4 +298,4 @@ def get_single_live_machine(
             detail=f"Machine with SL_NO {sl_no} not found in MachineMaster.",
         )
 
-    return {"machine": _build_machine_payload(row)}
+    return {"machine": _build_machine_payload(row, *get_today_hours())}
