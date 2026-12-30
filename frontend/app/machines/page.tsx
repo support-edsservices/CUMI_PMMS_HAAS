@@ -82,8 +82,11 @@ export interface InspectorMachine {
   xPosition: number;
   yPosition: number;
   zPosition: number;
-  machineRunTimeHrs: number;
-  accumulatedTimeHrs: number;
+  // From the optimizer table (Day Overall). "elapsed" is the time from the start until now.
+  runHoursToday: number | null;
+  elapsedHoursToday: number | null;
+  runHoursMonth: number | null;
+  elapsedHoursMonth: number | null;
   thisCycleSec: number;
   lastCycleSec: number;
   cycleRemainingSec: number;
@@ -194,6 +197,68 @@ function buildTimeline(
 }
 
 /* ------------------------------ component ------------------------------ */
+
+/** Running hours, the hours passed from the start until now, and the utilization between them. */
+function RunHoursCard({
+  title,
+  icon,
+  valueColor,
+  hours,
+  elapsedHours,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  valueColor: string;
+  hours: number | null;
+  elapsedHours: number | null;
+}) {
+  const { fonts, colors } = useTheme();
+  const runHours = hours ?? 0;
+  const utilization = elapsedHours
+    ? Math.min(100, Math.round((runHours / elapsedHours) * 100))
+    : 0;
+
+  return (
+    <div
+      style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
+      className="border rounded-2xl p-3"
+    >
+      <div className="flex items-center justify-between">
+        <span
+          style={{ fontSize: fonts.xs, color: colors.textMuted }}
+          className="font-semibold"
+        >
+          {title}
+        </span>
+        {icon}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
+        <p
+          style={{ fontSize: fonts.xl, color: valueColor }}
+          className="font-extrabold font-mono whitespace-nowrap"
+        >
+          {runHours.toFixed(1)} hrs
+        </p>
+        {elapsedHours ? (
+          <span
+            title="Hours from the start until now"
+            style={{ fontSize: fonts.xs, color: colors.textMuted }}
+            className="font-semibold whitespace-nowrap"
+          >
+            of {elapsedHours.toFixed(1)} hrs
+          </span>
+        ) : null}
+        <span
+          title="Utilization"
+          style={{ fontSize: fonts.base, color: colors.accent }}
+          className="ml-auto font-extrabold"
+        >
+          {utilization}%
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export default function MachineWiseInspectorPage() {
   const { fonts, colors, mode } = useTheme();
@@ -786,49 +851,21 @@ export default function MachineWiseInspectorPage() {
           
         </div>
 
-        <div
-          style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="border rounded-2xl p-3"
-        >
-          <div className="flex items-center justify-between">
-            <span
-              style={{ fontSize: fonts.xs, color: colors.textMuted }}
-              className="font-semibold"
-            >
-              Total Hours Running
-            </span>
-            <Clock className="h-4 w-4 text-blue-400" />
-          </div>
-          <p
-            style={{ fontSize: fonts.xl, color: colors.textPrimary }}
-            className="font-extrabold mt-1.5 font-mono"
-          >
-            {activeMachine.accumulatedTimeHrs.toFixed(1)} hrs
-          </p>
-          
-        </div>
+        <RunHoursCard
+          title="Running This Month"
+          icon={<Clock className="h-4 w-4 text-blue-400" />}
+          valueColor={colors.textPrimary}
+          hours={activeMachine.runHoursMonth}
+          elapsedHours={activeMachine.elapsedHoursMonth}
+        />
 
-        <div
-          style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
-          className="border rounded-2xl p-3"
-        >
-          <div className="flex items-center justify-between">
-            <span
-              style={{ fontSize: fonts.xs, color: colors.textMuted }}
-              className="font-semibold"
-            >
-              Running Today
-            </span>
-            <CalendarClock className="h-4 w-4 text-emerald-400" />
-          </div>
-          <p
-            style={{ fontSize: fonts.xl, color: "#10b981" }}
-            className="font-extrabold mt-1.5 font-mono"
-          >
-            {activeMachine.machineRunTimeHrs.toFixed(1)} hrs
-          </p>
-         
-        </div>
+        <RunHoursCard
+          title="Running Today"
+          icon={<CalendarClock className="h-4 w-4 text-emerald-400" />}
+          valueColor={"#10b981"}
+          hours={activeMachine.runHoursToday}
+          elapsedHours={activeMachine.elapsedHoursToday}
+        />
 
         <div
           style={{

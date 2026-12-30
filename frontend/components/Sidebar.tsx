@@ -39,9 +39,12 @@ export default function Sidebar({ isCollapsed }: SidebarProps) {
     setOpenMenus((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  // A parent is also active while one of its child pages is open
   const isItemActive = (item: NavItem) => {
     if (item.href === "/") return pathname === "/";
-    return pathname === item.href || pathname.startsWith(`${item.href}/`);
+    return [item, ...(item.children ?? [])].some(
+      ({ href }) => pathname === href || pathname.startsWith(`${href}/`)
+    );
   };
 
   return (

@@ -237,7 +237,7 @@ export default function MonthlyReportPage() {
               style={{ fontSize: fonts.xl, color: colors.textPrimary }}
               className="font-extrabold tracking-tight"
             >
-              Monthly Custom Machine Report
+              Monthly Machine Report
             </h1>
           </div>
 

@@ -1,6 +1,7 @@
 # backend/utils/day_hours.py
-"""Today's target and actual running hours, from ShiftDetails and the optimizer tables."""
+"""Running hours of today and this month, from ShiftDetails and the optimizer tables."""
 
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -46,50 +47,77 @@ def _get_day_overall_shift() -> tuple[timedelta, timedelta] | None:
     return start, duration
 
 
-def _get_actual_hours(day: date) -> dict[str, float]:
-    """Returns {optimizer table: running hours} for the Day Overall rows of one date."""
+def _get_actual_hours(first_day: date, today: date) -> tuple[dict[str, float], dict[str, float]]:
+    """Returns ({optimizer table: hours of today}, {optimizer table: hours from first_day to today})."""
     with db_cursor(database=DB_OPTIMIZER) as cursor:
         cursor.execute("SELECT name FROM sys.tables;")
         tables = [r.name for r in cursor.fetchall() if r.name.startswith(OPTIMIZER_TABLE_PREFIX)]
         if not tables:
-            return {}
+            return {}, {}
 
+        # The last condition leaves out empty rows (no data) and days where the counter was reset
         cursor.execute(
             " UNION ALL ".join(
                 f"""
-                SELECT '{table}', [StartReading], [EndReading] FROM dbo.[{table}]
-                WHERE [timestamp] = ? AND [ReadingType] = ?
+                SELECT '{table}',
+                       SUM(CASE WHEN [timestamp] = ? THEN [EndReading] - [StartReading] END),
+                       SUM([EndReading] - [StartReading])
+                FROM dbo.[{table}]
+                WHERE [timestamp] BETWEEN ? AND ? AND [ReadingType] = ?
+                  AND [EndReading] >= [StartReading]
                 """
                 for table in tables
             ),
-            (day, DAY_OVERALL) * len(tables),
+            (today, first_day, today, DAY_OVERALL) * len(tables),
         )
         rows = cursor.fetchall()
 
-    # Readings are in seconds. Empty rows have no data, and a counter that went down was reset.
-    return {
-        table: round((end - start) / 3600, 2)
-        for table, start, end in rows
-        if start is not None and end is not None and end >= start
-    }
+    # Readings are in seconds. A machine without data is left out.
+    return (
+        {table: round(day / 3600, 2) for table, day, _ in rows if day is not None},
+        {table: round(total / 3600, 2) for table, _, total in rows if total is not None},
+    )
 
 
-def get_today_hours(now: datetime | None = None) -> tuple[float | None, dict[str, float]]:
+@dataclass(frozen=True)
+class RunningHours:
+    """Hours of the current production day and month. The dictionaries are {optimizer table: hours}."""
+
+    target_today: float | None = None  # Full length of the Day Overall shift
+    elapsed_today: float | None = None  # From the start of the day until now
+    elapsed_month: float | None = None  # From the start of the month until now
+    today: dict[str, float] = field(default_factory=dict)
+    month: dict[str, float] = field(default_factory=dict)
+
+
+def get_running_hours(now: datetime | None = None) -> RunningHours:
     """
-    Returns (target hours, {optimizer table: actual hours}) for the current production day.
-    Before the Day Overall start time (e.g. 06:00), the current production day is yesterday.
-    A machine without readings is missing from the dictionary.
+    Before the Day Overall start time (e.g. 06:00), the current production day is yesterday,
+    so on the 1st at 02:00 the current month is still the previous month.
     """
     shift = _get_day_overall_shift()
     if shift is None:
-        return None, {}
+        return RunningHours()
 
     start, duration = shift
-    day = ((now or datetime.now()) - start).date()
-    target_hours = round(duration.total_seconds() / 3600, 2)
+    now = now or datetime.now()
+    day = (now - start).date()
+    elapsed = min(now - (datetime(day.year, day.month, day.day) + start), duration)
+
     try:
-        return target_hours, _get_actual_hours(day)
+        today, month = _get_actual_hours(day.replace(day=1), day)
     except pyodbc.Error as exc:
-        # The live dashboard must keep working when the optimizer has not created its database yet
+        # The live pages must keep working when the optimizer has not created its database yet
         print(f"[OPTIMIZER DB ERROR] Actual hours unavailable: {exc}")
-        return target_hours, {}
+        today, month = {}, {}
+
+    def hours(value: timedelta) -> float:
+        return round(value.total_seconds() / 3600, 2)
+
+    return RunningHours(
+        target_today=hours(duration),
+        elapsed_today=hours(elapsed),
+        elapsed_month=hours((day.day - 1) * duration + elapsed),
+        today=today,
+        month=month,
+    )

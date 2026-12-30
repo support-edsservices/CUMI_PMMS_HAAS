@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from config.db_config import db_cursor
 from config.settings import DB_MASTER, MACHINE_MASTER_TABLE, ONLINE_JSON_PATH
+from utils.day_hours import RunningHours, get_running_hours, optimizer_table_name
 from utils.security import get_current_user
 
 router = APIRouter(
@@ -95,7 +96,7 @@ def _read_machine_json(sl_no: int) -> dict[str, Any] | None:
         return None
 
 
-def _build_inspector_payload(db_row: Any) -> dict[str, Any]:
+def _build_inspector_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]:
     # Strictly take machine identity from dbo.MachineMaster
     sl_no = int(db_row.SL_NO)
     tag_no = str(db_row.TAG_NO).strip() if db_row.TAG_NO else f"M-{sl_no}"
@@ -107,6 +108,14 @@ def _build_inspector_payload(db_row: Any) -> dict[str, Any]:
 
     # Primary label strictly from Master Table columns
     master_label = display_name or machine_name or tag_no
+
+    optimizer_table = optimizer_table_name(db_row.TAG_NO)
+    running_hours = {
+        "runHoursToday": hours.today.get(optimizer_table),
+        "elapsedHoursToday": hours.elapsed_today,
+        "runHoursMonth": hours.month.get(optimizer_table),
+        "elapsedHoursMonth": hours.elapsed_month,
+    }
 
     raw_json = _read_machine_json(sl_no)
 
@@ -138,8 +147,7 @@ def _build_inspector_payload(db_row: Any) -> dict[str, Any]:
             "xPosition": 0.0,
             "yPosition": 0.0,
             "zPosition": 0.0,
-            "machineRunTimeHrs": 0.0,
-            "accumulatedTimeHrs": 0.0,
+            **running_hours,
             "thisCycleSec": 0,
             "lastCycleSec": 0,
             "cycleRemainingSec": 0,
@@ -155,8 +163,6 @@ def _build_inspector_payload(db_row: Any) -> dict[str, Any]:
     run_status = str(values.get("RunStatus", "STOPPED"))
     status_label = _derive_status_from_runstatus(run_status)
 
-    run_time_sec = _safe_float(values.get("MachineRunTime"), 0.0)
-    spindle_time_sec = _safe_float(values.get("SpindleTime"), 0.0)
     max_spindle = _safe_int(
         values.get("MaxPurchSpindleSpeed") or values.get("MainSpMaxOpenLoopSpeed"),
         12000,
@@ -190,8 +196,7 @@ def _build_inspector_payload(db_row: Any) -> dict[str, Any]:
         "xPosition": round(_safe_float(values.get("X_Axis_Actual_Position"), 0.0), 4),
         "yPosition": round(_safe_float(values.get("Y_Axis_Actual_Position"), 0.0), 4),
         "zPosition": round(_safe_float(values.get("Z_Axis_Actual_Position"), 0.0), 4),
-        "machineRunTimeHrs": round(run_time_sec / 3600.0, 2),
-        "accumulatedTimeHrs": round(spindle_time_sec / 3600.0, 2),
+        **running_hours,
         "thisCycleSec": _safe_int(values.get("ThisCycle"), 0),
         "lastCycleSec": _safe_int(values.get("LastCycle"), 0),
         "cycleRemainingSec": _safe_int(values.get("CycleRemainingTime"), 0),
@@ -219,7 +224,8 @@ def get_inspector_machine_list(
         )
         rows = cursor.fetchall()
 
-    machines = [_build_inspector_payload(r) for r in rows]
+    hours = get_running_hours()
+    machines = [_build_inspector_payload(r, hours) for r in rows]
     return {
         "machines": machines,
         "total": len(machines),
@@ -250,4 +256,4 @@ def get_inspector_machine_detail(
             detail=f"Machine with SL_NO {sl_no} not found in MachineMaster.",
         )
 
-    return {"machine": _build_inspector_payload(row)}
+    return {"machine": _build_inspector_payload(row, get_running_hours())}
