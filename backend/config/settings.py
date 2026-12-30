@@ -33,6 +33,7 @@ DB_HISTORY: str = os.getenv("DB_HISTORY", "CUMI_Machine_History")
 DB_ALARM: str = os.getenv("DB_ALARM", "CUMI_ALARM_HISTORY")
 
 MACHINE_MASTER_TABLE: str = os.getenv("MACHINE_MASTER_TABLE", "MachineMaster")
+SHIFT_DETAILS_TABLE: str = os.getenv("SHIFT_DETAILS_TABLE", "ShiftDetails")
 USER_TABLE: str = os.getenv("USER_TABLE", "userDetails")
 USER_DETAILS_TABLE: str = USER_TABLE
 USER_SESSIONS_TABLE: str = os.getenv("USER_SESSIONS_TABLE", "userSessions")
@@ -173,3 +174,12 @@ def get_cookie_security_params(
 ONLINE_JSON_PATH = r"D:\CUMI_PMMS\dataCollection\OnlineJson"
 
 ALARM_HISTORY = 'CUMI_ALARM_HISTORY'
+
+# Shift names allowed in Shift Master. Keep the same as READING_TYPE in dataCollection/config.py
+READING_TYPE: dict[int, str] = {
+    1: "Day Overall",
+    2: "General Shift",
+    3: "Shift 1",
+    4: "Shift 2",
+    5: "Shift 3",
+}

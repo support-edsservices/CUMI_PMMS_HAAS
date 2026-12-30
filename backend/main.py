@@ -18,6 +18,10 @@ from routes.configurations.masterEntry import (
     ensure_machine_master_table,
     router as master_entry_router,
 )
+from routes.configurations.shiftEntry import (
+    ensure_shift_details_table,
+    router as shift_entry_router,
+)
 from routes.live.liveAlarms import router as live_alarms_router
 from routes.live.liveDashboard import router as live_dashboard_router
 from routes.live.machineInspector import router as machine_inspector_router
@@ -32,6 +36,11 @@ async def lifespan(_app: FastAPI):
         print("[STARTUP] Auth tables verified in CUMI_MACHINE_MASTER.")
     except Exception as exc:
         print(f"[STARTUP WARNING] Could not verify auth tables: {exc}")
+    try:
+        ensure_shift_details_table()
+        print("[STARTUP] ShiftDetails table verified in CUMI_MACHINE_MASTER.")
+    except Exception as exc:
+        print(f"[STARTUP WARNING] Could not verify ShiftDetails table: {exc}")
     yield
 
 
@@ -52,6 +61,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(master_entry_router)
+app.include_router(shift_entry_router)
 app.include_router(live_dashboard_router)
 app.include_router(machine_inspector_router)
 app.include_router(live_alarms_router)

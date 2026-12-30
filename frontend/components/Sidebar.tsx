@@ -29,7 +29,7 @@ export default function Sidebar({ isCollapsed }: SidebarProps) {
   // Auto-open parent group if user navigates directly to a child route
   useEffect(() => {
     SIDEBAR_NAVIGATION.forEach((item) => {
-      if (item.children?.some((child) => pathname.startsWith(item.href))) {
+      if (item.children?.some((child) => pathname.startsWith(child.href))) {
         setOpenMenus((prev) => ({ ...prev, [item.id]: true }));
       }
     });
