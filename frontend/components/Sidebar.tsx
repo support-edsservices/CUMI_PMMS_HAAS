@@ -15,11 +15,16 @@ const COMPANY_NAME = "Expert Digital Support";
 const MARQUEE_SECONDS = 3;
 
 interface SidebarProps {
-  isCollapsed: boolean;
-  onToggleCollapse: () => void;
+  isCollapsed: boolean; // Desktop: icons only
+  isMenuOpen: boolean; // Phone and tablet: hidden until the menu button is tapped
+  onNavigate: () => void;
 }
 
-export default function Sidebar({ isCollapsed }: SidebarProps) {
+export default function Sidebar({
+  isCollapsed,
+  isMenuOpen,
+  onNavigate,
+}: SidebarProps) {
   const pathname = usePathname();
   const { fonts, colors } = useTheme();
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({
@@ -48,13 +53,17 @@ export default function Sidebar({ isCollapsed }: SidebarProps) {
   };
 
   return (
+    // Below "lg": a full-width menu that drops down over the page, under the top bar.
+    // From "lg": the normal sidebar at the left.
     <aside
+      id="main-menu"
       style={{
-        width: isCollapsed ? "78px" : "270px",
         backgroundColor: colors.bgShell,
         borderColor: colors.shellBorder,
       }}
-      className="h-screen sticky top-0 border-r flex flex-col justify-between transition-all duration-300 ease-in-out shrink-0 z-30 select-none overflow-hidden"
+      className={`${isMenuOpen ? "flex" : "hidden"} fixed inset-x-0 top-16 z-50 max-h-[calc(100dvh-4rem)] border-b shadow-2xl max-lg:starting:-translate-y-4 max-lg:starting:opacity-0 lg:flex lg:sticky lg:inset-x-auto lg:top-0 lg:z-30 lg:h-screen lg:max-h-none lg:border-b-0 lg:border-r lg:shadow-none ${
+        isCollapsed ? "lg:w-[78px]" : "lg:w-[270px]"
+      } flex-col justify-between transition-all duration-300 ease-in-out shrink-0 select-none overflow-hidden`}
     >
       {/* Marquee animation (moves left -> right, seamless loop) */}
       <style>{`
@@ -75,11 +84,11 @@ export default function Sidebar({ isCollapsed }: SidebarProps) {
         }
       `}</style>
 
-      {/* Top Brand Logo Section */}
-      <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+      {/* Top Brand Logo Section (on phone and tablet the logo is in the top bar) */}
+      <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain">
         <div
           style={{ borderColor: colors.shellBorder }}
-          className={`h-16 border-b flex items-center shrink-0 overflow-hidden ${
+          className={`h-16 border-b hidden lg:flex items-center shrink-0 overflow-hidden ${
             isCollapsed ? "justify-center px-2" : "justify-start px-4"
           }`}
         >
@@ -112,7 +121,12 @@ export default function Sidebar({ isCollapsed }: SidebarProps) {
         </div>
 
         {/* Navigation List from data/navigation.ts */}
-        <nav className="p-3 space-y-1.5 mt-2">
+        <nav
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest("a")) onNavigate();
+          }}
+          className="p-3 space-y-1.5 lg:mt-2"
+        >
           {SIDEBAR_NAVIGATION.map((item) => {
             const Icon = item.icon;
             const active = isItemActive(item);
@@ -177,7 +191,7 @@ export default function Sidebar({ isCollapsed }: SidebarProps) {
                             toggleSubMenu(item.id);
                           }}
                           style={{ color: colors.shellTextMuted }}
-                          className="p-1 rounded-lg hover:opacity-80"
+                          className="p-2.5 lg:p-1 rounded-lg hover:opacity-80"
                           aria-label={`Expand ${item.label}`}
                         >
                           <ChevronDown

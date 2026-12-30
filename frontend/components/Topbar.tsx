@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Sun,
@@ -9,15 +11,17 @@ import {
   LogIn,
   Type,
   Menu,
+  X,
 } from "lucide-react";
 import { useTheme, FontScale } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 
 interface TopbarProps {
+  isMenuOpen: boolean; // Phone and tablet only
   onToggleSidebar: () => void;
 }
 
-export default function Topbar({ onToggleSidebar }: TopbarProps) {
+export default function Topbar({ isMenuOpen, onToggleSidebar }: TopbarProps) {
   const router = useRouter();
   const { mode, toggleMode, fontScale, setFontScale, fonts, colors } = useTheme();
   const { user, isAuthenticated, logout } = useAuth();
@@ -82,11 +86,22 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
           }}
           className="p-2 rounded-lg border hover:opacity-80 transition"
           aria-label="Toggle Sidebar"
+          aria-controls="main-menu"
+          aria-expanded={isMenuOpen}
         >
-          <Menu className="h-4 w-4" />
+          {isMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
         </button>
 
-        
+        {/* Below "lg" the sidebar with the logo is hidden, so the logo is shown here */}
+        <Link href="/" className="lg:hidden shrink-0">
+          <Image
+            src="/logo-PMMS.png"
+            alt="PMMS logo"
+            width={40}
+            height={40}
+            className="h-10 w-auto rounded-md object-contain"
+          />
+        </Link>
       </div>
 
       {/* Right: Font Scale + Dark/Light Mode + User Auth */}

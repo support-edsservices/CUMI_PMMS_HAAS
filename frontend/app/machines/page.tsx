@@ -244,7 +244,7 @@ function RunHoursCard({
         </span>
         {icon}
       </div>
-      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5">
         <p
           style={{ fontSize: fonts.xl, color: valueColor }}
           className="font-extrabold font-mono whitespace-nowrap"
@@ -257,7 +257,7 @@ function RunHoursCard({
             style={{ fontSize: fonts.xs, color: colors.textMuted }}
             className="font-semibold whitespace-nowrap"
           >
-            of {elapsedHours.toFixed(1)} hrs
+            of {elapsedHours.toFixed(elapsedHours < 100 ? 1 : 0)}h
           </span>
         ) : null}
         <span
@@ -565,6 +565,7 @@ export default function MachineWiseInspectorPage() {
   const circumference = Math.PI * radius;
   const strokeDashoffset = circumference * (1 - spindleRatio);
   const needleAngle = -90 + spindleRatio * 180;
+  const rpmFontSize = `max(15px, ${fonts.sm})`; // Never smaller than 15px
 
   // Cycle Time Details (Minutes)
   const thisCycleMin = Number((activeMachine.thisCycleSec / 60).toFixed(1));
@@ -959,7 +960,7 @@ export default function MachineWiseInspectorPage() {
           {/* Shrunk gauge */}
           <div className="flex flex-col items-center justify-center">
             <div className="relative w-full max-w-[190px]">
-              <svg viewBox="0 0 220 125" className="w-full overflow-visible">
+              <svg viewBox="0 0 220 118" className="w-full overflow-visible">
                 <defs>
                   <linearGradient
                     id="spindleArcGrad"
@@ -997,38 +998,20 @@ export default function MachineWiseInspectorPage() {
                   transform={`translate(110, 108) rotate(${needleAngle})`}
                   style={{ transition: "transform 0.5s ease" }}
                 >
+                  {/* Starts outside the number, so it never crosses the digits */}
                   <line
                     x1="0"
-                    y1="-28"
+                    y1="-52"
                     x2="0"
-                    y2="-64"
+                    y2="-71"
                     stroke={colors.textPrimary}
-                    strokeWidth="2.5"
+                    strokeWidth="3.5"
                     strokeLinecap="round"
                   />
                 </g>
-
-                <text
-                  x="12"
-                  y="124"
-                  fill={colors.textSecondary}
-                  fontSize="10"
-                  fontWeight="600"
-                >
-                  0 RPM
-                </text>
-                <text
-                  x="156"
-                  y="124"
-                  fill={colors.textSecondary}
-                  fontSize="10"
-                  fontWeight="600"
-                >
-                  {maxSpindle.toLocaleString()} RPM
-                </text>
               </svg>
 
-              <div className="absolute inset-x-0 bottom-3 text-center">
+              <div className="absolute inset-x-0 bottom-0 text-center">
                 <p
                   style={{ fontSize: fonts.xl, color: colors.textPrimary }}
                   className="font-extrabold leading-none"
@@ -1036,12 +1019,25 @@ export default function MachineWiseInspectorPage() {
                   {activeMachine.spindleSpeed.toLocaleString()}
                 </p>
                 <p
-                  style={{ fontSize: fonts.xs, color: colors.textMuted }}
-                  className="font-semibold mt-0.5"
+                  style={{ fontSize: rpmFontSize, color: colors.textMuted }}
+                  className="font-semibold leading-none mt-1"
                 >
                   RPM
                 </p>
               </div>
+            </div>
+
+            {/* Lowest and highest speed, centered under the two ends of the arc */}
+            <div
+              style={{ fontSize: rpmFontSize, color: colors.textSecondary }}
+              className="relative w-full max-w-[190px] h-6 mt-1 font-semibold whitespace-nowrap"
+            >
+              <span className="absolute left-[11.8%] -translate-x-1/2">
+                0 RPM
+              </span>
+              <span className="absolute left-[88.2%] -translate-x-1/2">
+                {maxSpindle.toLocaleString()} RPM
+              </span>
             </div>
 
             <div className="mt-2 px-4 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30">
@@ -1444,9 +1440,11 @@ export default function MachineWiseInspectorPage() {
                     key={row.label}
                     style={{
                       backgroundColor: colors.bgPrimary,
-                      borderColor: colors.border,
                       borderTopWidth: "3px",
                       borderTopColor: row.color,
+                      borderRightColor: colors.border,
+                      borderBottomColor: colors.border,
+                      borderLeftColor: colors.border,
                     }}
                     className="rounded-xl border px-2.5 py-2 leading-tight min-w-0"
                   >
