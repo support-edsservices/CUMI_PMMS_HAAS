@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from config.db_config import db_cursor
 from config.settings import DB_MASTER, MACHINE_MASTER_TABLE, ONLINE_JSON_PATH
 from utils.day_hours import RunningHours, get_running_hours, optimizer_table_name
+from utils.run_status import derive_run_status
 from utils.security import get_current_user
 
 router = APIRouter(
@@ -33,19 +34,6 @@ def _safe_int(val: Any, default: int = 0) -> int:
         return int(float(val))
     except (ValueError, TypeError):
         return default
-
-
-def _derive_status_from_runstatus(run_status: str) -> str:
-    """Maps raw MTConnect RunStatus directly into Running, Idle, or Stopped."""
-    run_upper = run_status.strip().upper()
-
-    if run_upper in ("ACTIVE", "EXECUTING", "RUNNING"):
-        return "Running"
-    if run_upper in ("STOPPED", "INTERRUPTED", "PROGRAM_STOPPED", "UNAVAILABLE", ""):
-        return "Stopped"
-    if run_upper in ("READY", "IDLE", "FEED_HOLD", "OPTIONAL_STOP"):
-        return "Idle"
-    return "Idle"
 
 
 def _parse_alarms(raw_alarms: Any) -> list[dict[str, str]]:
@@ -161,7 +149,7 @@ def _build_inspector_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]
     values: dict[str, Any] = raw_json.get("values") or {}
 
     run_status = str(values.get("RunStatus", "STOPPED"))
-    status_label = _derive_status_from_runstatus(run_status)
+    status_label = derive_run_status(run_status)
 
     max_spindle = _safe_int(
         values.get("MaxPurchSpindleSpeed") or values.get("MainSpMaxOpenLoopSpeed"),

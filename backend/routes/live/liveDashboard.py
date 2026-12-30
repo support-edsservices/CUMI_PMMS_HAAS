@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from config.db_config import db_cursor
 from config.settings import DB_MASTER, MACHINE_MASTER_TABLE, ONLINE_JSON_PATH
 from utils.day_hours import RunningHours, get_running_hours, optimizer_table_name
+from utils.run_status import derive_run_status
 from utils.security import get_current_user
 
 DEBUG = True
@@ -43,24 +44,6 @@ def _safe_int(val: Any, default: int = 0) -> int:
         return int(float(val))
     except (ValueError, TypeError):
         return default
-
-
-def _derive_dashboard_status(run_status: str) -> str:
-    """Maps raw MTConnect RunStatus directly into Running, Idle, or Stopped."""
-    run_upper = run_status.strip().upper()
-
-    if run_upper in ("ACTIVE", "EXECUTING", "RUNNING"):
-        dbg(f"  status rule hit: RunStatus {run_upper!r} -> Running")
-        return "Running"
-    if run_upper in ("STOPPED", "INTERRUPTED", "PROGRAM_STOPPED", "UNAVAILABLE", ""):
-        dbg(f"  status rule hit: RunStatus {run_upper!r} -> Stopped")
-        return "Stopped"
-    if run_upper in ("READY", "IDLE", "FEED_HOLD", "OPTIONAL_STOP"):
-        dbg(f"  status rule hit: RunStatus {run_upper!r} -> Idle")
-        return "Idle"
-
-    dbg(f"  status rule hit: no match for RunStatus {run_upper!r} -> Idle (default)")
-    return "Idle"
 
 
 def _parse_alarms(raw_alarms: Any) -> list[dict[str, str]]:
@@ -184,7 +167,7 @@ def _build_machine_payload(db_row: Any, hours: RunningHours) -> dict[str, Any]:
     dbg(f"extracted_at in file = {raw_json.get('extracted_at')!r}")
     dbg(f"Raw RunStatus={run_status!r}")
 
-    status_label = _derive_dashboard_status(run_status)
+    status_label = derive_run_status(run_status)
 
     spindle_time_sec = _safe_float(values.get("SpindleTime"), 0.0)
 

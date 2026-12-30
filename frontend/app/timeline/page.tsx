@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import {
   Layers,
   Cpu,
@@ -17,24 +17,83 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import NoteBar from "@/components/NoteBar";
+import { pad2, toIsoDate } from "@/utils/dates";
 import { STATUS_COLORS as FLEET_STATUS_COLORS } from "@/utils/statusStyles";
+import { useApiData } from "@/utils/useApiData";
 
-type ShiftOption = "Shift 1" | "Shift 2" | "Shift 3" | "DayOverall" | "General Shift";
 type MachineStatusType = "Running" | "Idle" | "Stopped";
 
 interface StatusSegment {
-  startMin: number; // minutes from 06:00 AM (0 to 1440)
+  startMin: number; // minutes from the start of the range
   endMin: number;
   status: MachineStatusType;
-  program?: string;
-  alarmCode?: string;
+  program: string;
 }
 
 interface MachineRow {
-  id: string;
-  model: string;
+  id: string; // TAG_NO
+  name: string;
   segments: StatusSegment[];
 }
+
+interface MachineMasterData {
+  machines: { TAG_NO: string; MachineName: string; DisplayName: string }[];
+}
+
+interface ShiftTimes {
+  shiftStartTimeHours: number;
+  shiftStartTimeMinutes: number;
+  shiftEndTimeHours: number;
+  shiftEndTimeMinutes: number;
+}
+
+interface ShiftMasterData {
+  shifts: (ShiftTimes & { Shiftname: string })[];
+}
+
+interface TimelineData {
+  start: string; // "2026-12-30T06:00:00", local time
+  end: string;
+  machines: {
+    id: string;
+    segments: {
+      start: string;
+      end: string;
+      status: MachineStatusType;
+      program: string;
+    }[];
+  }[];
+}
+
+interface TimeRange {
+  shift: string | null; // Shift name, or null when the times were typed in
+  fromDate: string;
+  fromTime: string;
+  toDate: string;
+  toTime: string;
+}
+
+// Same limits as the backend
+const MAX_MACHINES = 5;
+const MAX_RANGE_DAYS = 7;
+
+const DAY_OVERALL = "Day Overall";
+const SHIFT_BUTTONS = [
+  { name: "Shift 1", label: "Shift 1" },
+  { name: "Shift 2", label: "Shift 2" },
+  { name: "Shift 3", label: "Shift 3" },
+  { name: DAY_OVERALL, label: "DayOverall" },
+  { name: "General Shift", label: "General Shift" },
+];
+
+// Used only while the Day Overall shift is not entered
+const DEFAULT_DAY: ShiftTimes = {
+  shiftStartTimeHours: 6,
+  shiftStartTimeMinutes: 0,
+  shiftEndTimeHours: 6,
+  shiftEndTimeMinutes: 0,
+};
 
 const STATUS_COLORS: Record<MachineStatusType, string> = {
   Running: FLEET_STATUS_COLORS.Running, // Bright Neon Green
@@ -42,138 +101,122 @@ const STATUS_COLORS: Record<MachineStatusType, string> = {
   Stopped: FLEET_STATUS_COLORS.Stopped, // Bright Crimson Red
 };
 
-const HAAS_MACHINES: { id: string; model: string }[] = [
-  { id: "HAAS-VF2SS-01", model: "VF-2SS" },
-  { id: "HAAS-VF2SS-02", model: "VF-2SS" },
-  { id: "HAAS-VF4SS-01", model: "VF-4SS" },
-  { id: "HAAS-VF4SS-02", model: "VF-4SS" },
-  { id: "HAAS-UMC750-01", model: "UMC-750" },
-  { id: "HAAS-UMC750-02", model: "UMC-750" },
-  { id: "HAAS-UMC1000-01", model: "UMC-1000" },
-  { id: "HAAS-ST20Y-01", model: "ST-20Y" },
-  { id: "HAAS-ST30-01", model: "ST-30" },
-  { id: "HAAS-EC400-01", model: "EC-400" },
-  { id: "HAAS-DT2-01", model: "DT-2" },
-  { id: "HAAS-VF6SS-01", model: "VF-6SS" },
-];
-
-function generateDummySegments(seedStr: string): StatusSegment[] {
-  let seed = seedStr.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  const rand = () => {
-    seed = (seed * 9301 + 49297) % 233280;
-    return seed / 233280;
-  };
-
-  const segments: StatusSegment[] = [];
-  let cursor = 0;
-  const totalMinutes = 1440;
-
-  while (cursor < totalMinutes) {
-    // Scheduled break / shift handover mapped to Stopped
-    if (cursor >= 665 && cursor < 735) {
-      segments.push({
-        startMin: cursor,
-        endMin: 735,
-        status: "Stopped",
-        program: "O00000 (SHIFT_BREAK)",
-      });
-      cursor = 735;
-      continue;
-    }
-
-    const r = rand();
-    let status: MachineStatusType = "Running";
-    let duration = Math.floor(8 + rand() * 35);
-
-    if (r < 0.56) {
-      status = "Running";
-      duration = Math.floor(15 + rand() * 60);
-    } else if (r < 0.84) {
-      status = "Idle";
-      duration = Math.floor(8 + rand() * 45);
-    } else {
-      status = "Stopped";
-      duration = Math.floor(6 + rand() * 35);
-    }
-
-    let end = Math.min(totalMinutes, cursor + duration);
-    if (cursor < 675 && end > 675) {
-      end = 675;
-    }
-
-    segments.push({
-      startMin: cursor,
-      endMin: end,
-      status,
-      program: `O0${1000 + Math.floor(rand() * 8999)}`,
-      alarmCode:
-        status === "Stopped" && rand() > 0.45
-          ? `HAAS AL-${101 + Math.floor(rand() * 890)}`
-          : undefined,
-    });
-
-    cursor = end;
-  }
-
-  return segments;
+/** The From / To values of one shift that starts on fromDate */
+function rangeOfShift(
+  shift: string,
+  times: ShiftTimes,
+  fromDate: string
+): TimeRange {
+  const fromTime = `${pad2(times.shiftStartTimeHours)}:${pad2(times.shiftStartTimeMinutes)}`;
+  const toTime = `${pad2(times.shiftEndTimeHours)}:${pad2(times.shiftEndTimeMinutes)}`;
+  const toDate = new Date(`${fromDate}T00:00`);
+  if (toTime <= fromTime) toDate.setDate(toDate.getDate() + 1); // Ends the next day
+  return { shift, fromDate, fromTime, toDate: toIsoDate(toDate), toTime };
 }
 
-function formatOffsetTime(
-  baseDateStr: string,
-  baseTimeStr: string,
-  offsetMinutes: number,
-  includeSeconds = false
-): { time: string; dateShort: string; full: string } {
-  const [y, m, d] = baseDateStr.split("-").map(Number);
-  const [hh, mm] = baseTimeStr.split(":").map(Number);
-  const dt = new Date(y || 2026, (m || 10) - 1, d || 23, hh || 6, mm || 0, 0);
-  dt.setMinutes(dt.getMinutes() + Math.round(offsetMinutes));
+/** The production day that is running now. Before the start time (06:00) that is yesterday. */
+function currentDay(times: ShiftTimes): string {
+  const now = new Date();
+  now.setHours(
+    now.getHours() - times.shiftStartTimeHours,
+    now.getMinutes() - times.shiftStartTimeMinutes
+  );
+  return toIsoDate(now);
+}
 
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const time = includeSeconds
-    ? `${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`
-    : `${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
-  const dateShort = `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)}`;
-  const full = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(
-    dt.getDate()
-  )} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`;
+function rangeProblem(range: TimeRange): string | null {
+  const from = new Date(`${range.fromDate}T${range.fromTime}`).getTime();
+  const to = new Date(`${range.toDate}T${range.toTime}`).getTime();
+  if (Number.isNaN(from) || Number.isNaN(to)) {
+    return "Enter the From and To date and time.";
+  }
+  if (to <= from) return "The To time must be after the From time.";
+  if (to - from > MAX_RANGE_DAYS * 86400000) {
+    return `Select at most ${MAX_RANGE_DAYS} days.`;
+  }
+  return null;
+}
 
-  return { time, dateShort, full };
+/** Clock time at a position on the chart */
+function timeAt(rangeStart: number, offsetMinutes: number) {
+  const dt = new Date(rangeStart + Math.round(offsetMinutes * 60) * 1000);
+  const short = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+  const time = `${short}:${pad2(dt.getSeconds())}`;
+  return {
+    short,
+    time,
+    dateShort: `${pad2(dt.getDate())}/${pad2(dt.getMonth() + 1)}`,
+    full: `${toIsoDate(dt)} ${time}`,
+  };
+}
+
+function formatDuration(minutes: number): string {
+  const total = Math.round(minutes * 60);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  return [h && `${h}h`, m && `${m}m`, sec && `${sec}s`]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export default function MachineStatusLineGraphPage() {
   const { fonts, colors, mode } = useTheme();
 
-  // Top Filter States
-  const [activeShift, setActiveShift] = useState<ShiftOption>("DayOverall");
-  const [fromDate, setFromDate] = useState("2026-10-23");
-  const [fromTime, setFromTime] = useState("06:00");
-  const [toDate, setToDate] = useState("2026-10-24");
-  const [toTime, setToTime] = useState("06:00");
+  const machineMaster = useApiData<MachineMasterData>(
+    "/api/configurations/machine-master"
+  );
+  const shiftMaster = useApiData<ShiftMasterData>(
+    "/api/configurations/shift-master"
+  );
+
+  const findShift = (name: string) =>
+    shiftMaster.data?.shifts.find((s) => s.Shiftname === name);
+
+  // Opens on the Day Overall shift of today
+  const defaultRange = useMemo(() => {
+    if (!shiftMaster.data && !shiftMaster.error) return null;
+    const day =
+      shiftMaster.data?.shifts.find((s) => s.Shiftname === DAY_OVERALL) ??
+      DEFAULT_DAY;
+    return rangeOfShift(DAY_OVERALL, day, currentDay(day));
+  }, [shiftMaster.data, shiftMaster.error]);
+
+  // "form" is what the inputs show, "applied" is what the graph shows (after Submit or a shift click)
+  const [editedForm, setForm] = useState<TimeRange | null>(null);
+  const [submitted, setSubmitted] = useState<TimeRange | null>(null);
+  const form = editedForm ?? defaultRange;
+  const applied = submitted ?? defaultRange;
+  const formProblem = form ? rangeProblem(form) : null;
+
+  const rangeStart = applied
+    ? new Date(`${applied.fromDate}T${applied.fromTime}`).getTime()
+    : 0;
+  const totalMinutes = applied
+    ? (new Date(`${applied.toDate}T${applied.toTime}`).getTime() - rangeStart) /
+      60000
+    : 1440;
 
   // Sidebar States
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [multiSelectMode, setMultiSelectMode] = useState(true);
-  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
-    HAAS_MACHINES.slice(0, 7).map((m) => m.id)
-  );
+  // null = nothing chosen yet, then the first machines are shown
+  const [chosenIds, setChosenIds] = useState<string[] | null>(null);
 
-  // Zoom & Pan Viewport State (in minutes from 0 to 1440)
-  const TOTAL_MINUTES = 1440;
-  const [viewStart, setViewStart] = useState<number>(0);
-  const [viewEnd, setViewEnd] = useState<number>(TOTAL_MINUTES);
+  // Zoom & Pan viewport in minutes from the start of the range, null = full range
+  const [view, setView] = useState<{ start: number; end: number } | null>(null);
+  const viewStart = view?.start ?? 0;
+  const viewEnd = view?.end ?? totalMinutes;
   const [isDragging, setIsDragging] = useState(false);
   const dragStartX = useRef<number>(0);
   const dragStartView = useRef<{ start: number; end: number }>({
     start: 0,
-    end: TOTAL_MINUTES,
+    end: 0,
   });
 
   // Hover Tooltip State
   const [hoveredInfo, setHoveredInfo] = useState<{
-    machineId: string;
-    model: string;
+    machineName: string;
     segment: StatusSegment;
     x: number;
     y: number;
@@ -181,98 +224,124 @@ export default function MachineStatusLineGraphPage() {
 
   const chartAreaRef = useRef<HTMLDivElement | null>(null);
 
-  // Build All HAAS Machines Dataset
-  const allMachines: MachineRow[] = useMemo(() => {
-    return HAAS_MACHINES.map((m) => ({
-      id: m.id,
-      model: m.model,
-      segments: generateDummySegments(`${m.id}-${fromDate}-${activeShift}`),
-    }));
-  }, [fromDate, activeShift]);
+  const allMachines = useMemo(
+    () =>
+      (machineMaster.lastData?.machines ?? []).map((m) => ({
+        id: m.TAG_NO,
+        name: m.DisplayName || m.MachineName || `Machine ${m.TAG_NO}`,
+      })),
+    [machineMaster.lastData]
+  );
+  const defaultIds = allMachines.slice(0, MAX_MACHINES).map((m) => m.id);
+  const selectedIds = chosenIds ?? defaultIds;
+  const isSelectionFull = selectedIds.length >= MAX_MACHINES;
 
-  const handleShiftChange = (shift: ShiftOption) => {
-    setActiveShift(shift);
-    if (shift === "Shift 1") {
-      setFromTime("06:00");
-      setToDate(fromDate);
-      setToTime("14:30");
-    } else if (shift === "Shift 2") {
-      setFromTime("14:30");
-      setToDate(fromDate);
-      setToTime("23:00");
-    } else if (shift === "Shift 3") {
-      setFromTime("23:00");
-      setToDate("2026-10-24");
-      setToTime("06:00");
-    } else if (shift === "General Shift") {
-      setFromTime("08:30");
-      setToDate(fromDate);
-      setToTime("17:00");
-    } else {
-      setFromTime("06:00");
-      setToDate("2026-10-24");
-      setToTime("06:00");
-    }
+  // Running / Idle / Stopped segments from the machine history table
+  const timelinePath =
+    applied && selectedIds.length > 0
+      ? `/api/history/timeline?${new URLSearchParams([
+          ["start", `${applied.fromDate}T${applied.fromTime}`],
+          ["end", `${applied.toDate}T${applied.toTime}`],
+          ...selectedIds.map((id) => ["tag_no", id]),
+        ])}`
+      : null;
+  const timeline = useApiData<TimelineData>(timelinePath);
+
+  // While a newly ticked machine is loading, keep drawing the others (only for the same period)
+  const lastTimeline = timeline.lastData;
+  const shownTimeline =
+    timeline.data ??
+    (lastTimeline &&
+    new Date(lastTimeline.start).getTime() === rangeStart &&
+    new Date(lastTimeline.end).getTime() === rangeStart + totalMinutes * 60000
+      ? lastTimeline
+      : null);
+
+  const activeMachines: MachineRow[] = allMachines
+    .filter((m) => selectedIds.includes(m.id))
+    .map((m) => ({
+      ...m,
+      segments: (
+        shownTimeline?.machines.find((t) => t.id === m.id)?.segments ?? []
+      ).map((seg) => ({
+        startMin: (new Date(seg.start).getTime() - rangeStart) / 60000,
+        endMin: (new Date(seg.end).getTime() - rangeStart) / 60000,
+        status: seg.status,
+        program: seg.program,
+      })),
+    }));
+
+  const errorText = machineMaster.error ?? shiftMaster.error ?? timeline.error;
+  const hasNoHistory =
+    timeline.data !== null &&
+    timeline.data.machines.every((m) => m.segments.length === 0);
+
+  const applyRange = (range: TimeRange) => {
+    setForm(range);
+    setSubmitted(range);
+    setView(null);
+    timeline.reload(); // Also gets the newest readings when the period is the same
+  };
+
+  const handleShiftChange = (name: string) => {
+    const times = findShift(name);
+    if (!times || !form) return;
+    applyRange(rangeOfShift(name, times, form.fromDate || currentDay(times)));
+  };
+
+  // A new From date keeps the chosen shift, other changes switch to a free time range
+  const handleFromDateChange = (fromDate: string) => {
+    if (!form) return;
+    const times = form.shift ? findShift(form.shift) : undefined;
+    setForm(
+      form.shift && times && fromDate
+        ? rangeOfShift(form.shift, times, fromDate)
+        : { ...form, fromDate }
+    );
+  };
+  const editForm = (change: Partial<TimeRange>) => {
+    if (form) setForm({ ...form, ...change, shift: null });
   };
 
   const filteredSidebarMachines = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return allMachines;
     return allMachines.filter(
-      (m) =>
-        m.id.toLowerCase().includes(q) || m.model.toLowerCase().includes(q)
+      (m) => m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q)
     );
   }, [allMachines, searchQuery]);
 
-  const activeMachines = useMemo(() => {
-    return allMachines.filter((m) => selectedIds.includes(m.id));
-  }, [allMachines, selectedIds]);
-
   const toggleMachine = (id: string) => {
-    if (!multiSelectMode) {
-      setSelectedIds([id]);
-      return;
-    }
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const handleSelectAll = () => {
-    setSelectedIds(allMachines.map((m) => m.id));
-  };
-
-  const handleResetSelection = () => {
-    setSelectedIds([]);
+    setChosenIds((prev) => {
+      const current = prev ?? defaultIds;
+      if (current.includes(id)) return current.filter((item) => item !== id);
+      return current.length < MAX_MACHINES ? [...current, id] : current;
+    });
   };
 
   // Zoom & Pan Calculations
   const viewSpan = Math.max(15, viewEnd - viewStart);
-  const zoomPct = Math.round((TOTAL_MINUTES / viewSpan) * 100);
+  const zoomPct = Math.round((totalMinutes / viewSpan) * 100);
 
-  const clampViewport = useCallback((start: number, end: number) => {
-    const span = Math.max(15, Math.min(TOTAL_MINUTES, end - start));
+  const clampViewport = (start: number, end: number) => {
+    const span = Math.max(15, Math.min(totalMinutes, end - start));
     let s = Math.max(0, start);
     let e = s + span;
-    if (e > TOTAL_MINUTES) {
-      e = TOTAL_MINUTES;
+    if (e > totalMinutes) {
+      e = totalMinutes;
       s = Math.max(0, e - span);
     }
-    setViewStart(s);
-    setViewEnd(e);
-  }, []);
+    setView({ start: s, end: e });
+  };
 
   const applyZoomFactor = (factor: number, centerRatio = 0.5) => {
     const center = viewStart + viewSpan * centerRatio;
-    const nextSpan = Math.max(15, Math.min(TOTAL_MINUTES, viewSpan * factor));
+    const nextSpan = Math.max(15, Math.min(totalMinutes, viewSpan * factor));
     const nextStart = center - nextSpan * centerRatio;
     clampViewport(nextStart, nextStart + nextSpan);
   };
 
-  const resetZoom = () => {
-    setViewStart(0);
-    setViewEnd(TOTAL_MINUTES);
-  };
+  const resetZoom = () => setView(null);
 
   useEffect(() => {
     const el = chartAreaRef.current;
@@ -315,84 +384,63 @@ export default function MachineStatusLineGraphPage() {
     setIsDragging(false);
   };
 
+  // At most 13 labels, always on round clock times
   const xAxisTicks = useMemo(() => {
-    let step = 120;
-    if (viewSpan <= 90) step = 10;
-    else if (viewSpan <= 180) step = 15;
-    else if (viewSpan <= 360) step = 30;
-    else if (viewSpan <= 720) step = 60;
-
-    const firstTick =
-      step === 120
-        ? Math.ceil((viewStart - 90) / 120) * 120 + 90
-        : Math.ceil(viewStart / step) * step;
+    const step =
+      [1, 2, 5, 10, 15, 30, 60, 120, 240, 360, 720].find(
+        (minutes) => viewSpan / minutes <= 13
+      ) ?? 1440;
+    const midnight = new Date(rangeStart).setHours(0, 0, 0, 0);
+    const startOfRange = (rangeStart - midnight) / 60000;
 
     const ticks: number[] = [];
-    for (let t = firstTick; t <= viewEnd; t += step) {
-      if (t >= viewStart && t <= viewEnd) {
-        ticks.push(t);
-      }
+    const firstClock = Math.ceil((startOfRange + viewStart) / step) * step;
+    for (let t = firstClock - startOfRange; t <= viewEnd; t += step) {
+      ticks.push(t);
     }
     return ticks;
-  }, [viewStart, viewEnd, viewSpan]);
+  }, [rangeStart, viewStart, viewEnd, viewSpan]);
 
   const handleExportCSV = () => {
+    if (!applied) return;
+    const quote = (text: string) => `"${text.replace(/"/g, '""')}"`;
     const rows = [
       [
-        "Machine ID",
-        "HAAS Model",
-        "Controller",
+        "Tag No",
+        "Machine Name",
         "Status",
         "Start Time",
         "End Time",
         "Duration (min)",
+        "Program",
       ],
-    ];
-    activeMachines.forEach((m) => {
-      m.segments.forEach((seg) => {
-        const s = formatOffsetTime(fromDate, fromTime, seg.startMin, true).full;
-        const e = formatOffsetTime(fromDate, fromTime, seg.endMin, true).full;
-        rows.push([
+      ...activeMachines.flatMap((m) =>
+        m.segments.map((seg) => [
           m.id,
-          m.model,
-          "HAAS",
+          quote(m.name),
           seg.status,
-          s,
-          e,
-          String(seg.endMin - seg.startMin),
-        ]);
-      });
-    });
+          timeAt(rangeStart, seg.startMin).full,
+          timeAt(rangeStart, seg.endMin).full,
+          (seg.endMin - seg.startMin).toFixed(1),
+          quote(seg.program),
+        ])
+      ),
+    ];
 
     const csv = rows.map((r) => r.join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `haas_status_timeline_${fromDate}.csv`;
+    a.download = `haas_status_timeline_${applied.fromDate}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  const fullStartLabel = formatOffsetTime(fromDate, fromTime, 0, true).full;
-  const fullEndLabel = formatOffsetTime(
-    fromDate,
-    fromTime,
-    TOTAL_MINUTES,
-    true
-  ).full;
-  const zoomStartLabel = formatOffsetTime(
-    fromDate,
-    fromTime,
-    viewStart,
-    true
-  ).full;
-  const zoomEndLabel = formatOffsetTime(
-    fromDate,
-    fromTime,
-    viewEnd,
-    true
-  ).full;
+  const fullStartLabel = timeAt(rangeStart, 0).full;
+  const fullEndLabel = timeAt(rangeStart, totalMinutes).full;
+  const zoomStartLabel = timeAt(rangeStart, viewStart).full;
+  const zoomEndLabel = timeAt(rangeStart, viewEnd).full;
 
   return (
     <div className="w-full space-y-2 select-text">
@@ -446,28 +494,23 @@ export default function MachineStatusLineGraphPage() {
           >
             Shifts:
           </span>
-          {(
-            [
-              "Shift 1",
-              "Shift 2",
-              "Shift 3",
-              "DayOverall",
-              "General Shift",
-            ] as ShiftOption[]
-          ).map((shift) => {
-            const isActive = activeShift === shift;
+          {SHIFT_BUTTONS.map(({ name, label }) => {
+            const isActive = form?.shift === name;
+            const isEntered = Boolean(findShift(name));
             return (
               <button
-                key={shift}
-                onClick={() => handleShiftChange(shift)}
+                key={name}
+                onClick={() => handleShiftChange(name)}
+                disabled={!isEntered}
+                title={isEntered ? undefined : "Not entered in Shift Entry"}
                 style={{
                   backgroundColor: isActive ? colors.bgCard : "transparent",
                   borderColor: isActive ? colors.border : "transparent",
                   color: isActive ? colors.textPrimary : colors.textSecondary,
                 }}
-                className="px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer"
+                className="px-2.5 py-1 rounded-lg border font-semibold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                {shift}
+                {label}
               </button>
             );
           })}
@@ -493,16 +536,18 @@ export default function MachineStatusLineGraphPage() {
             </span>
             <input
               type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
+              aria-label="From date"
+              value={form?.fromDate ?? ""}
+              onChange={(e) => handleFromDateChange(e.target.value)}
               style={{ color: colors.textPrimary, colorScheme: mode }}
               className="bg-transparent font-mono font-bold outline-none cursor-pointer"
             />
             <Clock className="h-3.5 w-3.5 text-amber-500 shrink-0 ml-1" />
             <input
               type="time"
-              value={fromTime}
-              onChange={(e) => setFromTime(e.target.value)}
+              aria-label="From time"
+              value={form?.fromTime ?? ""}
+              onChange={(e) => editForm({ fromTime: e.target.value })}
               style={{ color: colors.textPrimary, colorScheme: mode }}
               className="bg-transparent font-mono font-bold outline-none cursor-pointer"
             />
@@ -526,16 +571,18 @@ export default function MachineStatusLineGraphPage() {
             </span>
             <input
               type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
+              aria-label="To date"
+              value={form?.toDate ?? ""}
+              onChange={(e) => editForm({ toDate: e.target.value })}
               style={{ color: colors.textPrimary, colorScheme: mode }}
               className="bg-transparent font-mono font-bold outline-none cursor-pointer"
             />
             <Clock className="h-3.5 w-3.5 text-amber-500 shrink-0 ml-1" />
             <input
               type="time"
-              value={toTime}
-              onChange={(e) => setToTime(e.target.value)}
+              aria-label="To time"
+              value={form?.toTime ?? ""}
+              onChange={(e) => editForm({ toTime: e.target.value })}
               style={{ color: colors.textPrimary, colorScheme: mode }}
               className="bg-transparent font-mono font-bold outline-none cursor-pointer"
             />
@@ -543,9 +590,10 @@ export default function MachineStatusLineGraphPage() {
 
           {/* Submit Button */}
           <button
-            onClick={resetZoom}
+            onClick={() => form && applyRange(form)}
+            disabled={!form || formProblem !== null}
             style={{ fontSize: fonts.xs }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold transition shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold transition shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Submit</span>
@@ -554,14 +602,26 @@ export default function MachineStatusLineGraphPage() {
           {/* Export Button */}
           <button
             onClick={handleExportCSV}
+            disabled={!shownTimeline || hasNoHistory}
             style={{ fontSize: fonts.xs }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-500 font-bold transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-500 font-bold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download className="h-3.5 w-3.5" />
             <span>Export</span>
           </button>
         </div>
       </div>
+
+      <NoteBar
+        isError={errorText !== null || formProblem !== null}
+        text={
+          errorText ??
+          formProblem ??
+          (hasNoHistory
+            ? "No history for the selected machines in this period."
+            : null)
+        }
+      />
 
       {/* =====================================================================
           MAIN WORKSPACE: LEFT HAAS MACHINE SELECTOR + RIGHT TIMELINE CARD
@@ -598,7 +658,7 @@ export default function MachineStatusLineGraphPage() {
 
                 <div className="flex items-center gap-1.5">
                   <span className="px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-500 text-[11px] font-bold leading-tight text-center">
-                    {selectedIds.length}/{allMachines.length}
+                    {selectedIds.length}/{MAX_MACHINES}
                     <br />
                     selected
                   </span>
@@ -639,35 +699,19 @@ export default function MachineStatusLineGraphPage() {
                   style={{ fontSize: fonts.xs }}
                   className="flex items-center justify-between mt-2.5 px-0.5"
                 >
-                  <label
+                  <span
                     style={{ color: colors.textSecondary }}
-                    className="inline-flex items-center gap-1.5 cursor-pointer font-semibold"
+                    className="font-semibold"
                   >
-                    <input
-                      type="checkbox"
-                      checked={multiSelectMode}
-                      onChange={(e) => setMultiSelectMode(e.target.checked)}
-                      className="rounded accent-sky-500 cursor-pointer"
-                    />
-                    <span>Multi-select mode</span>
-                  </label>
-
-                  <div className="flex items-center gap-1.5 font-bold">
-                    <button
-                      onClick={handleSelectAll}
-                      className="text-sky-500 hover:underline cursor-pointer"
-                    >
-                      All
-                    </button>
-                    <span style={{ color: colors.textMuted }}>|</span>
-                    <button
-                      onClick={handleResetSelection}
-                      style={{ color: colors.textMuted }}
-                      className="hover:opacity-80 cursor-pointer"
-                    >
-                      Reset
-                    </button>
-                  </div>
+                    Select up to {MAX_MACHINES} machines
+                  </span>
+                  <button
+                    onClick={() => setChosenIds([])}
+                    style={{ color: colors.textMuted }}
+                    className="font-bold hover:opacity-80 cursor-pointer"
+                  >
+                    Reset
+                  </button>
                 </div>
               </div>
 
@@ -675,10 +719,18 @@ export default function MachineStatusLineGraphPage() {
               <div className="max-h-[540px] overflow-y-auto px-3 pb-3 space-y-1.5">
                 {filteredSidebarMachines.map((m) => {
                   const checked = selectedIds.includes(m.id);
+                  const isBlocked = !checked && isSelectionFull;
                   return (
                     <button
                       key={m.id}
                       onClick={() => toggleMachine(m.id)}
+                      disabled={isBlocked}
+                      aria-pressed={checked}
+                      title={
+                        isBlocked
+                          ? `Only ${MAX_MACHINES} machines can be shown. Untick one first.`
+                          : m.name
+                      }
                       style={{
                         backgroundColor: checked
                           ? "rgba(14, 165, 233, 0.12)"
@@ -689,7 +741,7 @@ export default function MachineStatusLineGraphPage() {
                         color: checked ? "#0ea5e9" : colors.textPrimary,
                         fontSize: fonts.xs,
                       }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left font-mono font-bold transition hover:bg-slate-500/10 cursor-pointer"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left font-mono font-bold transition hover:bg-slate-500/10 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <span
                         style={{
@@ -702,7 +754,9 @@ export default function MachineStatusLineGraphPage() {
                       >
                         {checked && "✓"}
                       </span>
-                      <span className="truncate">{m.id}</span>
+                      <span className="truncate">
+                        {m.id} – {m.name}
+                      </span>
                     </button>
                   );
                 })}
@@ -755,7 +809,7 @@ export default function MachineStatusLineGraphPage() {
                 {activeMachines.length} Machines Active
               </span>
 
-              {/* Status Legend (Running, Stopped, Idle only) */}
+              {/* Status Legend */}
               <div
                 style={{ fontSize: "12px", color: colors.textSecondary }}
                 className="flex items-center gap-3.5 ml-2"
@@ -774,6 +828,13 @@ export default function MachineStatusLineGraphPage() {
                     </span>
                   )
                 )}
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <span
+                    style={{ borderColor: colors.textMuted }}
+                    className="h-2.5 w-2.5 rounded-sm border border-dashed"
+                  />
+                  <span>No data</span>
+                </span>
               </div>
             </div>
 
@@ -862,7 +923,9 @@ export default function MachineStatusLineGraphPage() {
                       }}
                       className="h-12 flex items-center justify-end font-mono font-extrabold whitespace-nowrap"
                     >
-                      {m.id}
+                      <span title={m.name} className="truncate">
+                        {m.name}
+                      </span>
                     </div>
                   ))
                 )}
@@ -905,7 +968,9 @@ export default function MachineStatusLineGraphPage() {
                     style={{ fontSize: fonts.xs, color: colors.textMuted }}
                     className="flex-1 flex items-center justify-center"
                   >
-                    Select one or more HAAS machines from the left sidebar to render timeline bars.
+                    {machineMaster.isLoading
+                      ? "Loading machines..."
+                      : "Select one or more HAAS machines from the left sidebar to render timeline bars."}
                   </div>
                 ) : (
                   activeMachines.map((machine) => (
@@ -936,8 +1001,7 @@ export default function MachineStatusLineGraphPage() {
                             key={`${machine.id}-${idx}`}
                             onMouseEnter={(e) =>
                               setHoveredInfo({
-                                machineId: machine.id,
-                                model: machine.model,
+                                machineName: machine.name,
                                 segment: seg,
                                 x: e.clientX,
                                 y: e.clientY,
@@ -972,7 +1036,7 @@ export default function MachineStatusLineGraphPage() {
               <div className="flex-1 relative h-8">
                 {xAxisTicks.map((tickMin) => {
                   const leftPct = ((tickMin - viewStart) / viewSpan) * 100;
-                  const lbl = formatOffsetTime(fromDate, fromTime, tickMin);
+                  const lbl = timeAt(rangeStart, tickMin);
                   return (
                     <div
                       key={`lbl-${tickMin}`}
@@ -983,7 +1047,7 @@ export default function MachineStatusLineGraphPage() {
                         style={{ color: colors.textPrimary }}
                         className="font-bold"
                       >
-                        {lbl.time}
+                        {lbl.short}
                       </span>
                       <span style={{ color: colors.textMuted }}>
                         {lbl.dateShort}
@@ -1016,8 +1080,8 @@ export default function MachineStatusLineGraphPage() {
             >
               <div
                 style={{
-                  left: `${(viewStart / TOTAL_MINUTES) * 100}%`,
-                  width: `${(viewSpan / TOTAL_MINUTES) * 100}%`,
+                  left: `${(viewStart / totalMinutes) * 100}%`,
+                  width: `${(viewSpan / totalMinutes) * 100}%`,
                 }}
                 className="absolute top-0 bottom-0 bg-sky-500/80 border-x-2 border-sky-200 rounded-sm"
               />
@@ -1048,7 +1112,7 @@ export default function MachineStatusLineGraphPage() {
               style={{ color: colors.textPrimary }}
               className="font-mono font-extrabold"
             >
-              {hoveredInfo.machineId}
+              {hoveredInfo.machineName}
             </span>
             <span
               style={{ color: STATUS_COLORS[hoveredInfo.segment.status] }}
@@ -1061,19 +1125,12 @@ export default function MachineStatusLineGraphPage() {
             style={{ color: colors.textSecondary }}
             className="font-mono text-[11px]"
           >
-            {
-              formatOffsetTime(
-                fromDate,
-                fromTime,
-                hoveredInfo.segment.startMin
-              ).time
-            }{" "}
-            –{" "}
-            {
-              formatOffsetTime(fromDate, fromTime, hoveredInfo.segment.endMin)
-                .time
-            }{" "}
-            ({hoveredInfo.segment.endMin - hoveredInfo.segment.startMin} min)
+            {timeAt(rangeStart, hoveredInfo.segment.startMin).time} –{" "}
+            {timeAt(rangeStart, hoveredInfo.segment.endMin).time} (
+            {formatDuration(
+              hoveredInfo.segment.endMin - hoveredInfo.segment.startMin
+            )}
+            )
           </p>
           {hoveredInfo.segment.program && (
             <p
@@ -1084,11 +1141,6 @@ export default function MachineStatusLineGraphPage() {
               <span className="text-sky-500 font-semibold">
                 {hoveredInfo.segment.program}
               </span>
-            </p>
-          )}
-          {hoveredInfo.segment.alarmCode && (
-            <p className="text-rose-500 font-mono font-bold text-[11px]">
-              Alarm: {hoveredInfo.segment.alarmCode}
             </p>
           )}
         </div>

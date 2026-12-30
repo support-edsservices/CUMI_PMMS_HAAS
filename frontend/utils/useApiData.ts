@@ -27,6 +27,8 @@ export function useApiData<T>(path: string | null) {
     message: string;
   } | null>(null);
 
+  const [reloadCount, setReloadCount] = useState(0);
+
   useEffect(() => {
     if (!path) return;
     let isCurrent = true;
@@ -53,7 +55,7 @@ export function useApiData<T>(path: string | null) {
       isCurrent = false;
       window.clearInterval(timer);
     };
-  }, [path]);
+  }, [path, reloadCount]);
 
   const data = loaded && loaded.path === path ? loaded.data : null;
   const error = failed && failed.path === path ? failed.message : null;
@@ -62,5 +64,6 @@ export function useApiData<T>(path: string | null) {
     lastData: loaded?.data ?? null, // Still set while another path is loading
     error,
     isLoading: path !== null && data === null && error === null,
+    reload: () => setReloadCount((n) => n + 1),
   };
 }

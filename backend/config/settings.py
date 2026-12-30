@@ -30,6 +30,7 @@ BACKEND_PORT: int = int(os.getenv("BACKEND_PORT", "8001"))
 SERVER_NAME: str = os.getenv("DB_SERVER", r"EDS\SQLEXPRESS02")
 DB_MASTER: str = os.getenv("DB_MASTER", "CUMI_MACHINE_MASTER")
 DB_HISTORY: str = os.getenv("DB_HISTORY", "CUMI_Machine_History")
+HISTORY_TABLE_PREFIX: str = "S1N"  # S1N[TAG_NO], same as in dataCollection/config.py
 DB_ALARM: str = os.getenv("DB_ALARM", "CUMI_ALARM_HISTORY")
 DB_OPTIMIZER: str = os.getenv("DB_OPTIMIZER", "CUMI_OPTIMIZER")
 OPTIMIZER_TABLE_PREFIX: str = "S1N"  # S1N[TAG_NO], same as in dataCollection/config.py
