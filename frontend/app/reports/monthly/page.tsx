@@ -25,12 +25,16 @@ import {
   Legend,
 } from "recharts";
 import { useTheme } from "@/context/ThemeContext";
+import NoteBar from "@/components/NoteBar";
+import { isValidYear, toIsoDate } from "@/utils/dates";
 import {
-  generateMonthlyReportData,
   exportReportToExcelCsv,
+  useShiftReport,
+  ShiftInfo,
+  ShiftKey,
   ShiftTabKey,
   MachineReportRow,
-} from "@/utils/reportGenerator";
+} from "@/utils/shiftReport";
 import { STATUS_COLORS, getStatusStyle } from "@/utils/statusStyles";
 
 type ViewMode = "heatmap" | "table" | "chart";
@@ -57,8 +61,12 @@ export default function MonthlyReportPage() {
   const idleStyle = getStatusStyle("Idle", mode);
 
   // Month Dropdown + Year Input
-  const [selectedMonth, setSelectedMonth] = useState<number>(11); // December
-  const [enteredYear, setEnteredYear] = useState<number>(2026);
+  const [selectedMonth, setSelectedMonth] = useState(() =>
+    new Date().getMonth()
+  );
+  const [enteredYear, setEnteredYear] = useState(() =>
+    new Date().getFullYear()
+  );
 
   // Heatmap is default
   const [viewMode, setViewMode] = useState<ViewMode>("heatmap");
@@ -72,21 +80,23 @@ export default function MonthlyReportPage() {
 
   const monthLabel = `${MONTHS[selectedMonth]?.label || "December"} ${enteredYear}`;
 
-  // Generate Monthly Rows
-  const rawRows = useMemo(
-    () => generateMonthlyReportData(selectedMonth, enteredYear),
-    [selectedMonth, enteredYear]
+  // Running and idle hours of every machine and shift, from the optimizer tables
+  const isYearValid = isValidYear(enteredYear);
+  const {
+    rows: rawRows,
+    describeShift,
+    error,
+    isLoading,
+  } = useShiftReport(
+    isYearValid ? toIsoDate(new Date(enteredYear, selectedMonth, 1)) : null,
+    isYearValid ? toIsoDate(new Date(enteredYear, selectedMonth + 1, 0)) : null
   );
 
   // Search filter
   const searchedRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return rawRows;
-    return rawRows.filter(
-      (r) =>
-        r.machineName.toLowerCase().includes(q) ||
-        r.bay.toLowerCase().includes(q)
-    );
+    return rawRows.filter((r) => r.machineName.toLowerCase().includes(q));
   }, [rawRows, searchQuery]);
 
   const getMetricsForShift = (row: MachineReportRow) => {
@@ -180,44 +190,46 @@ export default function MonthlyReportPage() {
 
   // Shift columns with label & timeRange separated so time renders below the title
   const visibleShiftColumns: {
-    key: Exclude<ShiftTabKey, "all">;
+    key: ShiftKey;
     label: string;
     timeRange: string;
   }[] = useMemo(() => {
+    const times = (s: ShiftInfo) =>
+      `${s.startTime} – ${s.endTime} • ${monthLabel}`;
     const allCols: {
-      key: Exclude<ShiftTabKey, "all">;
+      key: ShiftKey;
       label: string;
       timeRange: string;
     }[] = [
       {
         key: "overall",
         label: "MonthOverall",
-        timeRange: `${monthLabel} • All 3 Shifts`,
+        timeRange: describeShift("overall", times),
       },
       {
         key: "shift1",
         label: "Shift 1",
-        timeRange: `06:00 – 14:30 • ${monthLabel}`,
+        timeRange: describeShift("shift1", times),
       },
       {
         key: "shift2",
         label: "Shift 2",
-        timeRange: `14:30 – 23:00 • ${monthLabel}`,
+        timeRange: describeShift("shift2", times),
       },
       {
         key: "shift3",
         label: "Shift 3",
-        timeRange: `23:00 – 06:00 • ${monthLabel}`,
+        timeRange: describeShift("shift3", times),
       },
       {
         key: "general",
         label: "General Shift",
-        timeRange: `08:30 – 17:00 • ${monthLabel}`,
+        timeRange: describeShift("general", times),
       },
     ];
     if (activeShift === "all") return allCols;
     return allCols.filter((c) => c.key === activeShift);
-  }, [activeShift, monthLabel]);
+  }, [activeShift, monthLabel, describeShift]);
 
   return (
     <div className="w-full space-y-4">
@@ -354,8 +366,9 @@ export default function MonthlyReportPage() {
                   monthLabel
                 )
               }
+              disabled={searchedRows.length === 0}
               style={{ fontSize: fonts.xs }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow-xs disabled:opacity-50"
             >
               <Download className="h-4 w-4" />
               <span>Export Excel</span>
@@ -413,6 +426,18 @@ export default function MonthlyReportPage() {
           </div>
         </div>
       </div>
+
+      <NoteBar
+        isError={error !== null}
+        text={
+          error ??
+          (!isYearValid
+            ? "Enter a year between 2000 and 2100."
+            : isLoading
+            ? "Loading report..."
+            : null)
+        }
+      />
 
       {/* =====================================================================
           VIEW 1 (DEFAULT): HEATMAP VIEW (4 Summary Filter Cards + Tiles)
@@ -889,6 +914,7 @@ export default function MonthlyReportPage() {
                     }}
                   />
                   <Tooltip
+                    wrapperStyle={{ zIndex: 10 }} // In front of the legend
                     formatter={(value: any, name: any) => [`${value}%`, name]}
                     contentStyle={{
                       backgroundColor: colors.bgSecondary,
@@ -912,7 +938,7 @@ export default function MonthlyReportPage() {
                     dataKey="idlePct"
                     name="Idle %"
                     stackId="a"
-                    fill={STATUS_COLORS.Idle}
+                    fill={STATUS_COLORS.Stopped} // Idle is red in the report charts
                   />
                 </BarChart>
               </ResponsiveContainer>
@@ -966,6 +992,7 @@ export default function MonthlyReportPage() {
                     }}
                   />
                   <Tooltip
+                    wrapperStyle={{ zIndex: 10 }} // In front of the legend
                     formatter={(value: any, name: any) => [`${value} hrs`, name]}
                     contentStyle={{
                       backgroundColor: colors.bgSecondary,
@@ -989,7 +1016,7 @@ export default function MonthlyReportPage() {
                     dataKey="idleHrs"
                     name="Idle (hrs)"
                     stackId="hrs"
-                    fill={STATUS_COLORS.Idle}
+                    fill={STATUS_COLORS.Stopped} // Idle is red in the report charts
                   />
                 </BarChart>
               </ResponsiveContainer>

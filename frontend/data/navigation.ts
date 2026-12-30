@@ -108,7 +108,7 @@ export const SIDEBAR_NAVIGATION: NavItem[] = [
   {
     id: "AlarmsReports",
     label: "Alarms Reports",
-    href: "/alarm-report/alarm",
+    href: "/alarm-report/alarmDetailsGraph",
     icon: ShieldAlert,
     children: [
       {

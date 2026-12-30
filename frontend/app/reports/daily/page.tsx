@@ -24,12 +24,16 @@ import {
   Legend,
 } from "recharts";
 import { useTheme } from "@/context/ThemeContext";
+import NoteBar from "@/components/NoteBar";
+import { toIsoDate } from "@/utils/dates";
 import {
-  generateDailyReportData,
   exportReportToExcelCsv,
+  useShiftReport,
+  ShiftInfo,
+  ShiftKey,
   ShiftTabKey,
   MachineReportRow,
-} from "@/utils/reportGenerator";
+} from "@/utils/shiftReport";
 import { STATUS_COLORS, getStatusStyle } from "@/utils/statusStyles";
 
 type ViewMode = "heatmap" | "table" | "chart";
@@ -41,7 +45,9 @@ export default function DailyReportPage() {
   const idleStyle = getStatusStyle("Idle", mode);
 
   // Daily Date Selection (Heatmap is default)
-  const [selectedDate, setSelectedDate] = useState<string>("2026-12-01");
+  const [selectedDate, setSelectedDate] = useState(() =>
+    toIsoDate(new Date())
+  );
   const [viewMode, setViewMode] = useState<ViewMode>("heatmap");
   const [activeShift, setActiveShift] = useState<ShiftTabKey>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -69,21 +75,19 @@ export default function DailyReportPage() {
     };
   }, [selectedDate]);
 
-  // Generate Daily Rows
-  const rawRows = useMemo(
-    () => generateDailyReportData(selectedDate),
-    [selectedDate]
-  );
+  // Running and idle hours of every machine and shift, from the optimizer tables
+  const {
+    rows: rawRows,
+    describeShift,
+    error,
+    isLoading,
+  } = useShiftReport(selectedDate || null, selectedDate || null);
 
   // Search filter
   const searchedRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return rawRows;
-    return rawRows.filter(
-      (r) =>
-        r.machineName.toLowerCase().includes(q) ||
-        r.bay.toLowerCase().includes(q)
-    );
+    return rawRows.filter((r) => r.machineName.toLowerCase().includes(q));
   }, [rawRows, searchQuery]);
 
   // Helper to get active shift metrics for a row
@@ -179,44 +183,48 @@ export default function DailyReportPage() {
 
   // Shift columns with title & time separated so time renders below the title
   const visibleShiftColumns: {
-    key: Exclude<ShiftTabKey, "all">;
+    key: ShiftKey;
     label: string;
     timeRange: string;
   }[] = useMemo(() => {
+    const times = (s: ShiftInfo) =>
+      `${formattedDates.curr} ${s.startTime} to ${
+        s.endsNextDay ? formattedDates.next : formattedDates.curr
+      } ${s.endTime}`;
     const allCols: {
-      key: Exclude<ShiftTabKey, "all">;
+      key: ShiftKey;
       label: string;
       timeRange: string;
     }[] = [
       {
         key: "overall",
         label: "DayOverall",
-        timeRange: `${formattedDates.curr} 06:00 to ${formattedDates.next} 06:00`,
+        timeRange: describeShift("overall", times),
       },
       {
         key: "shift1",
         label: "Shift 1",
-        timeRange: `${formattedDates.curr} 06:00 to ${formattedDates.curr} 14:30`,
+        timeRange: describeShift("shift1", times),
       },
       {
         key: "shift2",
         label: "Shift 2",
-        timeRange: `${formattedDates.curr} 14:30 to ${formattedDates.curr} 23:00`,
+        timeRange: describeShift("shift2", times),
       },
       {
         key: "shift3",
         label: "Shift 3",
-        timeRange: `${formattedDates.curr} 23:00 to ${formattedDates.next} 06:00`,
+        timeRange: describeShift("shift3", times),
       },
       {
         key: "general",
         label: "General Shift",
-        timeRange: `${formattedDates.curr} 08:30 to ${formattedDates.curr} 17:00`,
+        timeRange: describeShift("general", times),
       },
     ];
     if (activeShift === "all") return allCols;
     return allCols.filter((c) => c.key === activeShift);
-  }, [activeShift, formattedDates]);
+  }, [activeShift, formattedDates, describeShift]);
 
   return (
     <div className="w-full space-y-4">
@@ -326,8 +334,9 @@ export default function DailyReportPage() {
                   formattedDates.curr
                 )
               }
+              disabled={searchedRows.length === 0}
               style={{ fontSize: fonts.xs }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow-xs disabled:opacity-50"
             >
               <Download className="h-4 w-4" />
               <span>Export Excel</span>
@@ -385,6 +394,18 @@ export default function DailyReportPage() {
           </div>
         </div>
       </div>
+
+      <NoteBar
+        isError={error !== null}
+        text={
+          error ??
+          (!selectedDate
+            ? "Select a report date."
+            : isLoading
+            ? "Loading report..."
+            : null)
+        }
+      />
 
       {/* =====================================================================
           VIEW 1 (DEFAULT): HEATMAP VIEW (4 Summary Filter Cards + Tiles)
@@ -865,6 +886,7 @@ export default function DailyReportPage() {
                     }}
                   />
                   <Tooltip
+                    wrapperStyle={{ zIndex: 10 }} // In front of the legend
                     formatter={(value: any, name: any) => [`${value}%`, name]}
                     contentStyle={{
                       backgroundColor: colors.bgSecondary,
@@ -888,7 +910,7 @@ export default function DailyReportPage() {
                     dataKey="idlePct"
                     name="Idle %"
                     stackId="a"
-                    fill={STATUS_COLORS.Idle}
+                    fill={STATUS_COLORS.Stopped} // Idle is red in the report charts
                   />
                 </BarChart>
               </ResponsiveContainer>
@@ -942,6 +964,7 @@ export default function DailyReportPage() {
                     }}
                   />
                   <Tooltip
+                    wrapperStyle={{ zIndex: 10 }} // In front of the legend
                     formatter={(value: any, name: any) => [`${value} hrs`, name]}
                     contentStyle={{
                       backgroundColor: colors.bgSecondary,
@@ -965,7 +988,7 @@ export default function DailyReportPage() {
                     dataKey="idleHrs"
                     name="Idle (hrs)"
                     stackId="hrs"
-                    fill={STATUS_COLORS.Idle}
+                    fill={STATUS_COLORS.Stopped} // Idle is red in the report charts
                   />
                 </BarChart>
               </ResponsiveContainer>

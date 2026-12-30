@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Search,
   Calendar,
@@ -22,7 +22,9 @@ import {
   Legend,
 } from "recharts";
 import { useTheme } from "@/context/ThemeContext";
-import { apiFetch } from "@/utils/apiClient";
+import NoteBar from "@/components/NoteBar";
+import { isValidYear, pad2, toIsoDate } from "@/utils/dates";
+import { useApiData } from "@/utils/useApiData";
 
 const MONTHS = [
   { value: 0, label: "January", short: "Jan" },
@@ -85,11 +87,6 @@ const OVERALL_HRS = "OVERALL_hrs";
 // Longest Start → End range that will be drawn (same limit as the backend)
 const MAX_RANGE_DAYS = 366;
 
-// The optimizer updates today's readings every 5 minutes
-const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
-
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
 // "2026-11-05" -> Date (local time). Returns null if the text is not a date.
 function parseInputDate(value: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -99,24 +96,6 @@ function parseInputDate(value: string): Date | null {
 
 function formatShortDate(d: Date): string {
   return `${pad2(d.getDate())} ${MONTHS[d.getMonth()].short} ${d.getFullYear()}`;
-}
-
-const toIsoDate = (d: Date) =>
-  `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-
-const isValidYear = (year: number) => year >= 2000 && year <= 2100;
-
-async function fetchUtilization(query: string): Promise<UtilizationData> {
-  const res = await apiFetch(`/api/history/utilization?${query}`);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(
-      typeof data.detail === "string"
-        ? data.detail
-        : "Failed to load utilization."
-    );
-  }
-  return data;
 }
 
 // Builds ONE chart row (one day or one month) with the hours and % of every machine
@@ -228,9 +207,11 @@ export default function OperatingHoursAndPercentagePage() {
   }, [rangeStart, rangeEnd]);
 
   // What to ask the backend for, or null while the inputs are incomplete
-  const query = useMemo(() => {
+  const path = useMemo(() => {
     const build = (from: Date, to: Date, groupBy: "day" | "month") =>
-      `start_date=${toIsoDate(from)}&end_date=${toIsoDate(to)}&group_by=${groupBy}`;
+      `/api/history/utilization?start_date=${toIsoDate(from)}&end_date=${toIsoDate(
+        to
+      )}&group_by=${groupBy}`;
 
     if (viewType === "day") {
       return isValidYear(dayWiseYear)
@@ -255,59 +236,20 @@ export default function OperatingHoursAndPercentagePage() {
       : null;
   }, [viewType, selectedMonth, dayWiseYear, monthWiseYear, rangeResult]);
 
-  // The query is kept with its answer, so data of another period is never drawn
-  const [loaded, setLoaded] = useState<{
-    query: string;
-    data: UtilizationData;
-  } | null>(null);
-  const [failed, setFailed] = useState<{
-    query: string;
-    message: string;
-  } | null>(null);
-
-  useEffect(() => {
-    if (!query) return;
-    let isCurrent = true;
-
-    const load = () => {
-      fetchUtilization(query)
-        .then((data) => {
-          if (!isCurrent) return;
-          setLoaded({ query, data });
-          setFailed(null);
-        })
-        .catch((err) => {
-          if (!isCurrent) return;
-          setFailed({
-            query,
-            message:
-              err instanceof Error ? err.message : "Failed to load utilization.",
-          });
-        });
-    };
-
-    load();
-    const timer = window.setInterval(load, REFRESH_INTERVAL_MS);
-    return () => {
-      isCurrent = false;
-      window.clearInterval(timer);
-    };
-  }, [query]);
+  const { data, lastData, error, isLoading } =
+    useApiData<UtilizationData>(path);
 
   // Machines stay listed while another period is loading
-  const machines = useMemo(() => loaded?.data.machines ?? [], [loaded]);
-  const errorText = failed && failed.query === query ? failed.message : null;
-  const isLoading =
-    query !== null && loaded?.query !== query && errorText === null;
+  const machines = useMemo(() => lastData?.machines ?? [], [lastData]);
 
   const chartData = useMemo(() => {
-    if (!loaded || loaded.query !== query) return [];
-    const { rows, machines: all } = loaded.data;
+    if (!data) return [];
+    const { rows } = data;
     const singleMonth =
       rows.length > 0 &&
       rows[0].period.slice(0, 7) === rows[rows.length - 1].period.slice(0, 7);
-    return rows.map((row) => buildChartRow(row, all, singleMonth));
-  }, [loaded, query]);
+    return rows.map((row) => buildChartRow(row, data.machines, singleMonth));
+  }, [data]);
 
   const colorOf = (id: string) =>
     lineColor(machines.findIndex((m) => m.id === id));
@@ -420,8 +362,8 @@ export default function OperatingHoursAndPercentagePage() {
       : "select Start and End date";
 
   const noteText =
-    errorText ??
-    (query === null
+    error ??
+    (path === null
       ? viewType === "range"
         ? "Please select both a Start date and an End date."
         : "Enter a year between 2000 and 2100."
@@ -708,19 +650,7 @@ export default function OperatingHoursAndPercentagePage() {
       </div>
 
       {/* Notes: loading, errors, incomplete inputs and Date Range hints */}
-      {noteText && (
-        <div
-          style={{
-            backgroundColor: colors.bgCard,
-            borderColor: errorText ? "#f43f5e" : colors.border,
-            color: errorText ? "#f43f5e" : colors.textSecondary,
-            fontSize: fonts.xs,
-          }}
-          className="border rounded-2xl px-4 py-2.5 font-bold"
-        >
-          {noteText}
-        </div>
-      )}
+      <NoteBar text={noteText} isError={error !== null} />
 
       {/* =====================================================================
           ROW 2: SEARCH BAR + MACHINE CHECKBOX FILTER STRIP

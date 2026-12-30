@@ -1,5 +1,5 @@
 # backend/utils/day_hours.py
-"""Running hours per day and month, from ShiftDetails and the optimizer tables."""
+"""Running hours per day, month and shift, from ShiftDetails and the optimizer tables."""
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -23,31 +23,36 @@ def optimizer_table_name(tag_no: Any) -> str:
     return f"{OPTIMIZER_TABLE_PREFIX}{str(tag_no).strip()}"
 
 
-def _get_day_overall_shift() -> tuple[timedelta, timedelta] | None:
-    """Returns (start time, duration) of the Day Overall shift, or None if it is not entered."""
+def _get_shifts() -> dict[int, tuple[timedelta, timedelta]]:
+    """Returns {reading type: (start time, duration)} of the shifts that are entered."""
     with db_cursor(database=DB_MASTER) as cursor:
         cursor.execute(
             f"""
-            SELECT TOP 1 [shiftStartTimeHours], [shiftStartTimeMinutes],
-                         [shiftEndTimeHours], [shiftEndTimeMinutes]
+            SELECT [Shiftname], [shiftStartTimeHours], [shiftStartTimeMinutes],
+                   [shiftEndTimeHours], [shiftEndTimeMinutes]
             FROM dbo.[{SHIFT_DETAILS_TABLE}]
-            WHERE LOWER(LTRIM(RTRIM([Shiftname]))) = LOWER(?)
             ORDER BY [ID];
-            """,
-            (READING_TYPE[DAY_OVERALL],),
+            """
         )
-        row = cursor.fetchone()
+        rows = cursor.fetchall()
 
-    if not row or None in tuple(row):
-        return None
-    start = timedelta(hours=row[0], minutes=row[1])
-    duration = timedelta(hours=row[2], minutes=row[3]) - start
-    if duration <= timedelta(0):
-        duration += timedelta(days=1)  # Ends the next day
-    return start, duration
+    reading_types = {name.lower(): number for number, name in READING_TYPE.items()}
+    shifts: dict[int, tuple[timedelta, timedelta]] = {}
+    for row in rows:
+        reading_type = reading_types.get((row[0] or "").strip().lower())
+        if reading_type is None or reading_type in shifts or None in tuple(row):
+            continue
+        start = timedelta(hours=row[1], minutes=row[2])
+        duration = timedelta(hours=row[3], minutes=row[4]) - start
+        if duration <= timedelta(0):
+            duration += timedelta(days=1)  # Ends the next day
+        shifts[reading_type] = (start, duration)
+    return shifts
 
 
-def _get_run_seconds(first_day: date, last_day: date) -> dict[str, dict[date, int]]:
+def _get_run_seconds(
+    first_day: date, last_day: date, reading_type: int = DAY_OVERALL
+) -> dict[str, dict[date, int]]:
     """Returns {optimizer table: {day: running seconds}}. Days without data are left out."""
     with db_cursor(database=DB_OPTIMIZER) as cursor:
         cursor.execute("SELECT name FROM sys.tables;")
@@ -66,7 +71,7 @@ def _get_run_seconds(first_day: date, last_day: date) -> dict[str, dict[date, in
                 """
                 for table in tables
             ),
-            (first_day, last_day, DAY_OVERALL) * len(tables),
+            (first_day, last_day, reading_type) * len(tables),
         )
         rows = cursor.fetchall()
 
@@ -102,7 +107,7 @@ class RunningHours:
 
 
 def get_running_hours(now: datetime | None = None) -> RunningHours:
-    shift = _get_day_overall_shift()
+    shift = _get_shifts().get(DAY_OVERALL)
     if shift is None:
         return RunningHours()
 
@@ -138,7 +143,7 @@ def get_period_hours(
     first_day: date, last_day: date, by_month: bool, now: datetime | None = None
 ) -> list[PeriodHours] | None:
     """Running hours for every day or month of a date range. None if Day Overall is not entered."""
-    shift = _get_day_overall_shift()
+    shift = _get_shifts().get(DAY_OVERALL)
     if shift is None:
         return None
 
@@ -161,4 +166,34 @@ def get_period_hours(
             if any(day in by_day for day in started)
         }
         result.append(PeriodHours(period, _hours(elapsed) if started else None, totals))
+    return result
+
+
+@dataclass
+class ShiftHours:
+    """Totals of one shift over a date range."""
+
+    reading_type: int
+    start: timedelta
+    duration: timedelta
+    elapsed_hours: float  # Shift time that has passed until now, summed over the days
+    hours: dict[str, float]  # {optimizer table: running hours}, a machine without data is left out
+
+
+def get_shift_hours(first_day: date, last_day: date, now: datetime | None = None) -> list[ShiftHours]:
+    """Running hours of every shift that is entered, summed over a date range."""
+    now = now or datetime.now()
+    first_midnight = datetime(first_day.year, first_day.month, first_day.day)
+    midnights = [first_midnight + timedelta(days=n) for n in range((last_day - first_day).days + 1)]
+
+    result = []
+    for reading_type, (start, duration) in sorted(_get_shifts().items()):
+        # 0 before the shift starts, the time so far while it runs, its full length once finished
+        elapsed = sum(
+            (min(max(now - (midnight + start), timedelta(0)), duration) for midnight in midnights),
+            timedelta(0),
+        )
+        seconds = _get_run_seconds(first_day, last_day, reading_type)
+        hours = {table: _hours(sum(days.values())) for table, days in seconds.items()}
+        result.append(ShiftHours(reading_type, start, duration, _hours(elapsed), hours))
     return result
