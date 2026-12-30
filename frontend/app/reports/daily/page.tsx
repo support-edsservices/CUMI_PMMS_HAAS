@@ -236,8 +236,8 @@ export default function DailyReportPage() {
               style={{ fontSize: fonts.xl, color: colors.textPrimary }}
               className="font-extrabold tracking-tight"
             >
-              Daily Custom Machine Report
-            </h1>
+              Daily Machine Report
+            </h1> 
           </div>
 
           {/* Right Toolbar */}
