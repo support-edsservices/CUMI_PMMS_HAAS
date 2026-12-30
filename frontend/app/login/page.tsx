@@ -45,6 +45,38 @@ export default function LoginPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // Light mode has its own colours here, because the general ones are nearly all white
+  const look =
+    mode === "light"
+      ? {
+          page: "linear-gradient(135deg, #1e293b 0%, #075985 55%, #0284c7 100%)",
+          title: "#075985",
+          tabTrack: "#e0f2fe",
+          tabTrackBorder: "#bae6fd",
+          activeTabBg: "#0369a1",
+          activeTabText: "#ffffff",
+          fieldIcon: "#0284c7",
+          buttonBg: "#0369a1",
+          buttonBorder: "#0369a1",
+          buttonText: "#ffffff",
+          errorText: "text-rose-700",
+          successText: "text-emerald-700",
+        }
+      : {
+          page: colors.bgPrimary,
+          title: colors.textPrimary,
+          tabTrack: colors.bgPrimary,
+          tabTrackBorder: colors.border,
+          activeTabBg: colors.accentBg,
+          activeTabText: colors.accent,
+          fieldIcon: colors.textMuted,
+          buttonBg: colors.accentBg,
+          buttonBorder: colors.accent,
+          buttonText: colors.accent,
+          errorText: "text-rose-400",
+          successText: "text-emerald-400",
+        };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -73,7 +105,7 @@ export default function LoginPage() {
 
   return (
     <div
-      style={{ backgroundColor: colors.bgPrimary }}
+      style={{ background: look.page }}
       className="min-h-screen w-full flex flex-col items-center justify-center p-4 relative"
     >
       {/* Top-right Theme Toggle */}
@@ -112,7 +144,7 @@ export default function LoginPage() {
         <div className="text-center space-y-1.5">
           
           <h1
-            style={{ fontSize: fonts["2xl"], color: colors.textPrimary }}
+            style={{ fontSize: fonts["2xl"], color: look.title }}
             className="font-extrabold tracking-tight"
           >
             {tab === "login" ? "Login" : "Sign Up"}
@@ -123,8 +155,8 @@ export default function LoginPage() {
         {/* Mode Tabs: Sign In / Create Account */}
         <div
           style={{
-            backgroundColor: colors.bgPrimary,
-            borderColor: colors.border,
+            backgroundColor: look.tabTrack,
+            borderColor: look.tabTrackBorder,
           }}
           className="grid grid-cols-2 p-1 rounded-xl border gap-1"
         >
@@ -136,8 +168,9 @@ export default function LoginPage() {
             }}
             style={{
               fontSize: fonts.sm,
-              backgroundColor: tab === "login" ? colors.accentBg : "transparent",
-              color: tab === "login" ? colors.accent : colors.textMuted,
+              backgroundColor:
+                tab === "login" ? look.activeTabBg : "transparent",
+              color: tab === "login" ? look.activeTabText : colors.textMuted,
             }}
             className="py-2 rounded-lg font-bold transition flex items-center justify-center gap-2"
           >
@@ -154,8 +187,9 @@ export default function LoginPage() {
             style={{
               fontSize: fonts.sm,
               backgroundColor:
-                tab === "register" ? colors.accentBg : "transparent",
-              color: tab === "register" ? colors.accent : colors.textMuted,
+                tab === "register" ? look.activeTabBg : "transparent",
+              color:
+                tab === "register" ? look.activeTabText : colors.textMuted,
             }}
             className="py-2 rounded-lg font-bold transition flex items-center justify-center gap-2"
           >
@@ -166,7 +200,9 @@ export default function LoginPage() {
 
         {/* Alerts */}
         {(sessionMessage || errorMsg) && (
-          <div className="p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-400 flex items-start gap-2.5">
+          <div
+            className={`p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 ${look.errorText} flex items-start gap-2.5`}
+          >
             <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
             <span style={{ fontSize: fonts.xs }} className="font-semibold">
               {errorMsg || sessionMessage}
@@ -175,7 +211,9 @@ export default function LoginPage() {
         )}
 
         {successMsg && (
-          <div className="p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 flex items-start gap-2.5">
+          <div
+            className={`p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 ${look.successText} flex items-start gap-2.5`}
+          >
             <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
             <span style={{ fontSize: fonts.xs }} className="font-semibold">
               {successMsg}
@@ -195,7 +233,7 @@ export default function LoginPage() {
               </label>
               <div className="relative">
                 <User
-                  style={{ color: colors.textMuted }}
+                  style={{ color: look.fieldIcon }}
                   className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2"
                 />
                 <input
@@ -227,7 +265,7 @@ export default function LoginPage() {
             </label>
             <div className="relative">
               <Mail
-                style={{ color: colors.textMuted }}
+                style={{ color: look.fieldIcon }}
                 className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2"
               />
               <input
@@ -256,7 +294,7 @@ export default function LoginPage() {
             </label>
             <div className="relative">
               <Lock
-                style={{ color: colors.textMuted }}
+                style={{ color: look.fieldIcon }}
                 className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2"
               />
               <input
@@ -300,7 +338,7 @@ export default function LoginPage() {
               </label>
               <div className="relative">
                 <Shield
-                  style={{ color: colors.textMuted }}
+                  style={{ color: look.fieldIcon }}
                   className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2"
                 />
                 <select
@@ -329,9 +367,9 @@ export default function LoginPage() {
             type="submit"
             disabled={isSubmitting}
             style={{
-              backgroundColor: colors.accentBg,
-              borderColor: colors.accent,
-              color: colors.accent,
+              backgroundColor: look.buttonBg,
+              borderColor: look.buttonBorder,
+              color: look.buttonText,
               fontSize: fonts.sm,
             }}
             className="w-full py-2.5 rounded-xl border font-bold flex items-center justify-center gap-2 hover:opacity-90 transition disabled:opacity-50"
